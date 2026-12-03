@@ -1,9 +1,46 @@
 import type { Metadata } from "next";
 import "./globals.css";
+
 export const metadata: Metadata = {
-  title: "StyleMuse — Your personal AI hair stylist",
-  description: "Discover hairstyles that complement your features, hair texture and routine. Get practical at-home styling steps.",
+  metadataBase: new URL("https://getstylemuse.app"),
+  title: "StyleMuse — Find Your Perfect Hairstyle with AI",
+  description:
+    "Discover hairstyles made for you. Upload your photo, get personalized AI hairstyle recommendations and preview your new look with StyleMuse.",
+  applicationName: "StyleMuse",
+  keywords: [
+    "AI hairstyle",
+    "virtual hairstyle try on",
+    "hairstyle generator",
+    "AI hair stylist",
+    "hair inspiration",
+    "virtual hair makeover"
+  ],
+  openGraph: {
+    title: "StyleMuse — Your Personal AI Hair Stylist",
+    description:
+      "Find your next hairstyle with personalized AI recommendations and virtual try-on.",
+    url: "https://getstylemuse.app",
+    siteName: "StyleMuse",
+    type: "website"
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "StyleMuse — Your Personal AI Hair Stylist",
+    description:
+      "Discover your next look with AI-powered hairstyle recommendations."
+  },
+  robots: {
+    index: true,
+    follow: true
+  }
 };
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
-  return <html lang="en"><body>{children}</body></html>;
+
+export default function RootLayout({
+  children
+}: Readonly<{ children: React.ReactNode }>) {
+  return (
+    <html lang="en">
+      <body>{children}</body>
+    </html>
+  );
 }
