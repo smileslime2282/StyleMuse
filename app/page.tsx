@@ -254,7 +254,37 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
+<section className="how-it-works">
+  <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
+  <h2>
+    A better hair day
+    <br />
+    <em>starts with you.</em>
+  </h2>
 
+  <div className="resultCards">
+    <article>
+      <h4>01 — Upload your photo</h4>
+      <p>Share a clear front-facing photo and tell us about your hair.</p>
+    </article>
+    <article>
+      <h4>02 — Meet your AI stylist</h4>
+      <p>Get hairstyle recommendations based on your hair and preferences.</p>
+    </article>
+    <article>
+      <h4>03 — Try your new look</h4>
+      <p>Generate a preview and discover how a new hairstyle could look on you.</p>
+    </article>
+  </div>
+
+  <div style={{textAlign:"center",padding:"40px 20px"}}>
+    <h2>Your hair. Your style. Your StyleMuse.</h2>
+    <p>Ready to find your next look?</p>
+    <a className="primary" href="#scanner">
+      Find my hairstyle ✦
+    </a>
+  </div>
+</section>
     <footer><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><small>© 2026 StyleMuse · Privacy-first by design</small></footer>
  </main>
 }
