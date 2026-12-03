@@ -1,6 +1,6 @@
  "use client";
 import LiveMirror from "./components/LiveMirror";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const translations: Record<string, Record<string,string>> = {
  en:{nav:"Your personal hair stylist",tag:"THE HAIR EDIT, MADE PERSONAL",title:"Find the hairstyle that feels like you.",intro:"Get thoughtful hairstyle ideas based on your face shape, hair texture and everyday routine — plus clear steps to recreate the look at home.",start:"Create my hair plan",upload:"Upload a front-facing photo",uploadHint:"Natural light works best. No filters, sunglasses or heavy angles.",texture:"Natural hair texture",straight:"Straight",wavy:"Wavy",curly:"Curly",coily:"Coily / tightly curled",density:"Hair density",fine:"Fine",medium:"Medium",thick:"Thick",face:"Face shape (optional)",unknown:"Not sure",oval:"Oval",round:"Round",square:"Square",heart:"Heart",oblong:"Oblong",diamond:"Diamond",length:"Current length",short:"Short",shoulder:"Shoulder length",long:"Long",time:"Daily styling time",five:"5 minutes or less",ten:"About 10 minutes",twenty:"15–20 minutes",more:"30+ minutes",vibe:"Desired vibe",natural:"Natural & effortless",polished:"Elegant & polished",playful:"Trendy & playful",romantic:"Soft & romantic",bold:"Bold & edgy",analyze:"Analyze my photo ✦",loading:"Your stylist is thinking…",result:"Your StyleMuse hair plan",privacy:"Your photo is sent securely for this analysis and is not saved by this demo. Avoid uploading photos of anyone else without their permission.",error:"We couldn't analyze that photo. Please try a clearer, front-facing image.",demo:"Demo mode: add an API key to enable real AI photo analysis.",why:"Why this could suit you",routine:"Your at-home routine",tools:"What you'll need",salon:"What to ask your stylist",disclaimer:"AI suggestions are creative guidance, not a guarantee. Face-shape labels are approximate; personal taste, hair health and professional advice matter most.",language:"Language"},
@@ -24,6 +24,20 @@ const extraTranslations: Record<string, Record<string,string>> = {
 const languageOptions = [{id:"en",name:"English"},{id:"de",name:"Deutsch"},{id:"sr",name:"Srpski"},{id:"es",name:"Español"},{id:"fr",name:"Français"},{id:"it",name:"Italiano"},{id:"pt",name:"Português"},{id:"nl",name:"Nederlands"},{id:"pl",name:"Polski"},{id:"tr",name:"Türkçe"},{id:"ar",name:"العربية"},{id:"hi",name:"हिन्दी"},{id:"ja",name:"日本語"},{id:"ko",name:"한국어"},{id:"zh",name:"中文"}];
 const moreLanguages = ["es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"];
 export default function Home(){
+  const [darkMode,setDarkMode]=useState(false);
+
+ useEffect(()=>{
+   const saved=localStorage.getItem("stylemuse-theme");
+   setDarkMode(saved ? saved==="dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+ },[]);
+
+ function toggleTheme(){
+   setDarkMode(v=>{
+     const next=!v;
+     localStorage.setItem("stylemuse-theme",next?"dark":"light");
+     return next;
+   });
+ }
  const [lang,setLang]=useState("en"), [photo,setPhoto]=useState<File|null>(null), [preview,setPreview]=useState(""), [busy,setBusy]=useState(false), [result,setResult]=useState<any>(null), [error,setError]=useState("");
  const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
  const [tryOnBusy,setTryOnBusy]=useState(false);
@@ -185,8 +199,8 @@ async function sendChat(e?:any){
   }
 }
  
-   return <main dir={lang==="ar"?"rtl":"ltr"}>
-  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><span>{t.nav}</span><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
+   return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
+  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><span>{t.nav}</span><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
   <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
