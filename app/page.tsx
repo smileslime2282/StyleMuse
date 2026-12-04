@@ -220,7 +220,7 @@ async function sendChat(e?:any){
   <button
     className="primary full"
     disabled={tryOnBusy}
-    onClick={tryOn}
+    onClick={() => void tryOn()}
   >
     {tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦"}
   </button>
