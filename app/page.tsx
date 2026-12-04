@@ -1,5 +1,4 @@
  "use client";
-import LiveMirror from "./components/LiveMirror";
 import { useEffect, useMemo, useState } from "react";
 
 const translations: Record<string, Record<string,string>> = {
@@ -43,12 +42,18 @@ export default function Home(){
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
 const [premium,setPremium]=useState(false);
+const [signedIn,setSignedIn]=useState<boolean|null>(null);
+const [consent,setConsent]=useState(false);
+const [comparison,setComparison]=useState<number[]>([]);
+useEffect(()=>{fetch("/api/account",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setSignedIn(Boolean(d?.user))).catch(()=>setSignedIn(null));},[]);
+useEffect(()=>{try{const l=localStorage.getItem("sm-language");if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
+useEffect(()=>{document.documentElement.lang=lang;try{localStorage.setItem("sm-language",lang);}catch{}},[lang]);
 useEffect(()=>{fetch("/api/membership",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setPremium(d?.premium===true)).catch(()=>{});},[]);
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
 useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
-function saveLook(){try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
-function removeLook(i:number){try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
+function saveLook(){if(savedLooks.some(l=>l.image===tryOnImage)){setSaveNotice("Already saved.");return;}try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
+function removeLook(i:number){setComparison([]);try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
 const [chatInput,setChatInput]=useState("");
@@ -56,9 +61,16 @@ const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const t=translations[lang]||extraTranslations[lang]||translations.en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy)return;if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function clearPhoto(){if(busy||tryOnBusy)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setConsent(false);}
+ function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
+ 
  const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
  const options:any={texture:["Straight","Wavy","Curly","Coily"],density:["Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
  async function analyze(){
+  if(signedIn!==true){setError("Sign in with a verified email first.");return;}
+  if(!consent){setError("Please confirm permission to process your photo.");return;}
   if(!photo){setError("Please upload a photo first.");return;}
   setBusy(true);setError("");setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
@@ -87,7 +99,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
     const res=await fetch("/api/analyze",{method:"POST",body:fd});
-    const data=await res.json();
+    const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
     setResult(data);
     void tryOn(data.hairstyle);
@@ -99,7 +111,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
 }
 async function tryOn(hairstyleOverride?:string){
   const hairstyle=hairstyleOverride||result?.hairstyle;
-  if(!photo||!hairstyle)return;
+  if(!photo||!hairstyle||!consent||signedIn!==true)return;
 
   setTryOnBusy(true);
   setTryOnError("");
@@ -146,7 +158,7 @@ async function tryOn(hairstyleOverride?:string){
     try{
       data = JSON.parse(responseText);
     }catch{
-      throw new Error(responseText.slice(0,250)||"Invalid server response.");
+      throw new Error("The preview service is temporarily unavailable.");
     }
 
     if(!res.ok) throw new Error(data.error||"Virtual Try-On failed.");
@@ -166,6 +178,7 @@ async function sendChat(e?:any){
 
   const message=chatInput.trim();
   if(!message||chatBusy)return;
+  if(signedIn!==true){setChatMessages([{role:"assistant",content:"Please sign in with a verified email to chat."}]);return;}
 
   const next=[
     ...chatMessages,
@@ -213,35 +226,33 @@ async function sendChat(e?:any){
   <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">Account</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
   <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
-   <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
-   <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>
-<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 {t.privacy}</p></div>
-    <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
-    <button className="primary full" disabled={busy||tryOnBusy} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+   <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
+   <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
+<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 <a href="/privacy">Photo & data information ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
+    <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
+    <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{lang==="sr"?"Imam dozvolu za ovu fotografiju i razumem da se šalje AI servisu radi analize.":lang==="de"?"Ich darf dieses Foto verwenden und verstehe, dass es zur KI-Analyse übertragen wird.":"I have permission to use this photo and understand it is sent to an AI service for analysis."}</span></label>
+    {signedIn===false&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
+    <button className="primary full" disabled={busy||tryOnBusy||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
- <LiveMirror />
-    {result&&<section className="results"><div className="eyebrow">02 — YOUR PERSONAL RECOMMENDATION</div><h2>{t.result}</h2><div className="resultHero"><div><div className="tiny">YOUR SIGNATURE LOOK</div><h3>{result.hairstyle}</h3><p>{result.summary}</p></div><span>✦</span></div><div className="resultCards"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
-   <div className="tryOnPanel">
+ 
+    {result&&<section className="results"><div className="eyebrow">02 — YOUR PERSONAL RECOMMENDATION</div><h2>{t.result}</h2><div className="resultHero"><div><div className="tiny">YOUR SIGNATURE LOOK</div><h3>{result.hairstyle}</h3><p>{result.summary}</p></div><span>✦</span></div><div className="tryOnPanel">
   <h3>{lang==="sr"?"Isprobaj ovu frizuru na sebi":"Try this hairstyle on yourself"}</h3>
-  <button
+  {tryOnBusy&&<p role="status" aria-live="polite">Creating your AI preview. Your styling guide is ready below.</p>}
+  {(!tryOnImage||tryOnError)&&<button
     className="primary full"
-    disabled={tryOnBusy}
+    disabled={tryOnBusy||busy}
     onClick={() => void tryOn()}
   >
     {tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦"}
-  </button>
+  </button>}
   {tryOnError&&<p className="error">{tryOnError}</p>}
 {tryOnImage&&(
   <>
-    <img
-      src={tryOnImage}
-      alt="Virtual hairstyle try-on"
-      style={{width:"100%",maxWidth:600,borderRadius:16,marginTop:16}}
-    />
+    <div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>Original</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>AI preview</figcaption></figure></div>
     <a
       href={tryOnImage}
-      download="StyleMuse-hairstyle.png"
+      download="StyleMuse-hairstyle.jpg"
       className="primary full"
       style={{display:"block",textAlign:"center",marginTop:12}}
     >
@@ -252,6 +263,7 @@ async function sendChat(e?:any){
   </>
 )}
 </div>
+   <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
    <p className="disclaimer">{t.disclaimer}</p></section>}
 
 <div style={{position:"fixed",right:18,bottom:18,zIndex:50,fontFamily:"inherit"}}>
@@ -280,7 +292,7 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
-{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime.</p><div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><button type="button" onClick={()=>removeLook(i)}>Remove</button></article>)}</div></section>}
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?"Selected":"Compare"}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>Remove</button></div></article>)}</div></section>}
 <section className="how-it-works">
   <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
   <h2>
@@ -312,6 +324,6 @@ async function sendChat(e?:any){
     </a>
   </div>
 </section>
-    <footer><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><a className="pricingNavLink" href="/pricing">Explore Premium ✦</a><small>© 2026 StyleMuse · Privacy-first by design</small></footer>
+    <footer><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><a className="pricingNavLink" href="/pricing">Explore Premium ✦</a><p><a href="/privacy">Photo & privacy information</a> · <a href="/account">My account</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
  </main>
 }
