@@ -18,6 +18,7 @@ export async function POST(req: NextRequest) {
 
     const form = await req.formData();
     const photo = form.get("photo");
+    if(form.get("consent")!=="yes")return error("Photo processing consent is required.",400);
     const hairstyle = String(form.get("hairstyle") || "").trim();
 
     if (!(photo instanceof File) || !["image/jpeg","image/png","image/webp"].includes(photo.type)) {
@@ -41,14 +42,16 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const denied=await reserve(req,"image");if(denied)return denied;
     const bytes = Buffer.from(await photo.arrayBuffer());
+    if(bytes.length<4||photo.type!=="image/jpeg"||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return error("Please upload a valid JPEG photo.",400);
+    const denied=await reserve(req,"image");if(denied)return denied;
     const imageFile = await toFile(bytes, "photo.jpg", {
       type: photo.type,
     });
 
     const client = new OpenAI({
       apiKey: process.env.OPENAI_API_KEY,
+      maxRetries:0,timeout:105000,
     });
 
     const result = await client.images.edit({
