@@ -42,6 +42,11 @@ export default function Home(){
  const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
+const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
+const [saveNotice,setSaveNotice]=useState("");
+useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,3));}catch{}},[]);
+function saveLook(){try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
+function removeLook(i:number){try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
 const [chatInput,setChatInput]=useState("");
@@ -53,7 +58,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
  const options:any={texture:["Straight","Wavy","Curly","Coily"],density:["Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
  async function analyze(){
   if(!photo){setError("Please upload a photo first.");return;}
-  setBusy(true);setError("");setResult(null);
+  setBusy(true);setError("");setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
     const compressed = await new Promise<File>((resolve,reject)=>{
       const img = new Image();
@@ -210,7 +215,7 @@ async function sendChat(e?:any){
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>
 <label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 {t.privacy}</p></div>
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
-    <button className="primary full" disabled={busy} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+    <button className="primary full" disabled={busy||tryOnBusy} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
  <LiveMirror />
@@ -240,6 +245,8 @@ async function sendChat(e?:any){
     >
       Download Photo ↓
     </a>
+    <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>Save look on this device ♡</button>
+    <p role="status">{saveNotice}</p>
   </>
 )}
 </div>
@@ -271,6 +278,7 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>Up to three previews stored in this browser, not in an online account. Remove them anytime.</p><div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><button type="button" onClick={()=>removeLook(i)}>Remove</button></article>)}</div></section>}
 <section className="how-it-works">
   <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
   <h2>
