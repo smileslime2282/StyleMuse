@@ -52,6 +52,8 @@ useEffect(()=>{document.documentElement.lang=lang;try{localStorage.setItem("sm-l
 
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
+const [cloudSaving,setCloudSaving]=useState(false);
+async function saveCloud(){if(cloudSaving||!premium||!tryOnImage)return;setCloudSaving(true);setSaveNotice("");try{const img=new Image();await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error("Preview could not be read."));img.src=tryOnImage;});const canvas=document.createElement("canvas"),scale=Math.min(1,768/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext("2d");if(!ctx)throw Error("Preview could not be saved.");ctx.drawImage(img,0,0,canvas.width,canvas.height);const image=canvas.toDataURL("image/jpeg",0.7);const r=await authenticatedFetch("/api/looks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:String(result?.hairstyle||"My look").slice(0,120),image})});const d=await r.json();if(!r.ok)throw Error(d.error);setSaveNotice("Saved to your private account gallery.");}catch(e){setSaveNotice(e instanceof Error?e.message:"Could not save your look.");}finally{setCloudSaving(false);}}
 useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
 function saveLook(){setComparison([]);if(savedLooks.some(l=>l.image===tryOnImage)){setSaveNotice("Already saved.");return;}if(savedLooks.length>=(premium?10:3)){setSaveNotice("Your collection is full. Remove a saved look before adding a new one.");return;}try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
 function removeLook(i:number){setComparison([]);try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
@@ -63,8 +65,8 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
  const t=translations[lang]||extraTranslations[lang]||translations.en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
- function choosePhoto(f?:File){if(!f||busy||tryOnBusy)return;if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
- function clearPhoto(){if(busy||tryOnBusy)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setConsent(false);}
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving)return;if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function clearPhoto(){if(busy||tryOnBusy||cloudSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setConsent(false);}
  function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
  
  const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
@@ -233,7 +235,7 @@ async function sendChat(e?:any){
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{lang==="sr"?"Imam dozvolu za ovu fotografiju i razumem da se šalje AI servisu radi analize.":lang==="de"?"Ich darf dieses Foto verwenden und verstehe, dass es zur KI-Analyse übertragen wird.":"I have permission to use this photo and understand it is sent to an AI service for analysis."}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
-    <button className="primary full" disabled={busy||tryOnBusy||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+    <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
  
@@ -260,6 +262,7 @@ async function sendChat(e?:any){
       Download Photo ↓
     </a>
     <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>Save look on this device ♡</button>
+    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":"Save privately to my account"}</button><a className="secondary full" href="/looks">Open cloud gallery</a></>}
     <p role="status">{saveNotice}</p>
   </>
 )}
