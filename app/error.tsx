@@ -1,0 +1,2 @@
+"use client";
+export default function ErrorPage({reset}:{error:Error;reset:()=>void}){return <main className="pricingPage"><section className="pricingHero"><span className="eyebrow">STYLEMUSE</span><h1>Something went wrong.</h1><p>Your photo or password is not included in this error message. Try again or return to your studio.</p><button className="primary" onClick={reset}>Try again</button> <a className="secondary" href="/">Home</a></section></main>}
