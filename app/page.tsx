@@ -1,5 +1,6 @@
  "use client";
 import {getLabels} from "./lib/locale";
+import InstallApp from "./components/InstallApp";
 import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useState } from "react";
 
@@ -332,6 +333,6 @@ async function sendChat(e?:any){
     </a>
   </div>
 </section>
-    <footer><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><a className="pricingNavLink" href="/pricing">Explore Premium ✦</a><p><a href="/privacy">Photo & privacy information</a> · <a href="/account">My account</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
+    <footer><InstallApp/><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><a className="pricingNavLink" href="/pricing">Explore Premium ✦</a><p><a href="/privacy">Photo & privacy information</a> · <a href="/account">My account</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
  </main>
 }
