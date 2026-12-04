@@ -35,6 +35,7 @@ const plans = [
       "8 AI previews / month",
       "100 AI Stylist messages / month",
       "Save up to 10 looks on this device",
+      "Private cloud gallery (up to 10 looks)",
       "Compare favorite looks",
     ],
     cta: "Premium access coming soon",
