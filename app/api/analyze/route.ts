@@ -10,10 +10,11 @@ export async function POST(req: NextRequest) {
     if(!trustedOrigin(req))return error("Invalid request origin.",403);
     if(Number(req.headers.get("content-length")||0)>3500000)return error("Photo is too large.",413);
     if (!process.env.OPENAI_API_KEY) {
-      return NextResponse.json({ error: "AI is not connected yet. Add OPENAI_API_KEY to your server environment and restart the app." }, { status: 503 });
+      return NextResponse.json({ error: "The AI stylist is temporarily unavailable." }, { status: 503 });
     }
     const form = await req.formData();
     const photo = form.get("photo");
+    if(form.get("consent")!=="yes")return error("Photo processing consent is required.",400);
     const profileRaw = form.get("profile");
     const language = String(form.get("language") || "en");
     if (!(photo instanceof File) || !["image/jpeg","image/png","image/webp"].includes(photo.type)) {
@@ -26,10 +27,11 @@ export async function POST(req: NextRequest) {
     if(raw.length>1500||!["en","de","sr","es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"].includes(language))return error("Invalid profile or language.",400);
     let profile;try{profile=JSON.parse(raw);}catch{return error("Invalid profile.",400);}
     if(!profile||typeof profile!=="object"||Array.isArray(profile)||Object.keys(profile).some(k=>!["texture","density","face","length","time","vibe"].includes(k))||Object.values(profile).some(v=>typeof v!=="string"||v.length>80))return error("Invalid hair profile.",400);
-    const denied=await reserve(req,"analysis");if(denied)return denied;
     const bytes = Buffer.from(await photo.arrayBuffer());
+    if(bytes.length<4||photo.type!=="image/jpeg"||bytes[0]!==255||bytes[1]!==216||bytes[bytes.length-2]!==255||bytes[bytes.length-1]!==217)return error("Please upload a valid JPEG photo.",400);
+    const denied=await reserve(req,"analysis");if(denied)return denied;
     const dataUrl = `data:${photo.type};base64,${bytes.toString("base64")}`;
-    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
+    const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY, maxRetries:0, timeout:50000 });
     const response = await client.responses.create({
       model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
       store:false,max_output_tokens:1400,
