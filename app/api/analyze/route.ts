@@ -1,11 +1,14 @@
 import OpenAI from "openai";
 import { NextRequest, NextResponse } from "next/server";
 
+import {reserve,trustedOrigin,error} from "../../lib/access";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   try {
+    if(!trustedOrigin(req))return error("Invalid request origin.",403);
+    if(Number(req.headers.get("content-length")||0)>3500000)return error("Photo is too large.",413);
     if (!process.env.OPENAI_API_KEY) {
       return NextResponse.json({ error: "AI is not connected yet. Add OPENAI_API_KEY to your server environment and restart the app." }, { status: 503 });
     }
@@ -13,18 +16,24 @@ export async function POST(req: NextRequest) {
     const photo = form.get("photo");
     const profileRaw = form.get("profile");
     const language = String(form.get("language") || "en");
-    if (!(photo instanceof File) || !photo.type.startsWith("image/")) {
+    if (!(photo instanceof File) || !["image/jpeg","image/png","image/webp"].includes(photo.type)) {
       return NextResponse.json({ error: "Please upload a valid image." }, { status: 400 });
     }
-    if (photo.size > 8 * 1024 * 1024) {
-      return NextResponse.json({ error: "Please use an image smaller than 8 MB." }, { status: 413 });
+    if (photo.size > 3 * 1024 * 1024) {
+      return NextResponse.json({ error: "Please use an image smaller than 3 MB." }, { status: 413 });
     }
-    const profile = JSON.parse(String(profileRaw || "{}"));
+    const raw=String(profileRaw||"{}");
+    if(raw.length>1500||!["en","de","sr","es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"].includes(language))return error("Invalid profile or language.",400);
+    let profile;try{profile=JSON.parse(raw);}catch{return error("Invalid profile.",400);}
+    if(!profile||typeof profile!=="object"||Array.isArray(profile)||Object.keys(profile).some(k=>!["texture","density","face","length","time","vibe"].includes(k))||Object.values(profile).some(v=>typeof v!=="string"||v.length>80))return error("Invalid hair profile.",400);
+    const denied=await reserve(req,"analysis");if(denied)return denied;
     const bytes = Buffer.from(await photo.arrayBuffer());
     const dataUrl = `data:${photo.type};base64,${bytes.toString("base64")}`;
     const client = new OpenAI({ apiKey: process.env.OPENAI_API_KEY });
     const response = await client.responses.create({
       model: process.env.OPENAI_MODEL || "gpt-4.1-mini",
+      store:false,max_output_tokens:1400,
+      text:{format:{type:"json_object"}},
       input: [{
         role: "user",
         content: [
@@ -36,9 +45,10 @@ export async function POST(req: NextRequest) {
     const text = response.output_text || "";
     const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     const parsed = JSON.parse(cleaned);
+    if(!parsed||!["hairstyle","summary","why","salon_request"].every(k=>typeof parsed[k]==="string"&&parsed[k].length>0)||parsed.hairstyle.length>300||!["steps","tools"].every(k=>Array.isArray(parsed[k])&&parsed[k].every((v:unknown)=>typeof v==="string")))return error("The stylist returned an incomplete plan. Please try again.",502);
     return NextResponse.json(parsed, { headers: { "Cache-Control": "no-store" } });
   } catch (err) {
-    console.error("StyleMuse analysis failed", err);
-    return NextResponse.json({ error: "Analysis failed. Please try another clear photo." }, { status: 500 });
+    console.error("StyleMuse analysis failed",err instanceof Error?err.name:"UnknownError");
+    return NextResponse.json({ error: "AI analysis is temporarily unavailable. Please try again later." }, { status: 500 });
   }
 }
