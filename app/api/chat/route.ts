@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from "next/server";
 
 import {reserve,trustedOrigin,error} from "../../lib/access";
 export const runtime = "nodejs";
+export const maxDuration=60;
 
 
 
@@ -43,7 +44,7 @@ export async function POST(req: NextRequest) {
 
     if(!["en","de","sr","es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"].includes(language))return error("Invalid language.",400);
     const denied=await reserve(req,"chat");if(denied)return denied;
-    const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY});
+    const client=new OpenAI({apiKey:process.env.OPENAI_API_KEY,maxRetries:0,timeout:45000});
     const response = await client.responses.create({
       model: process.env.OPENAI_MODEL || "gpt-4.1-mini",store:false,max_output_tokens:500,
       instructions: `You are StyleMuse, a friendly professional AI hairstylist. Reply in the user's language (language code: ${language}). Help with hairstyles, hair care, styling techniques and salon communication. Be practical, friendly and concise. Ask one useful follow-up question when needed. Do not identify people in photos, diagnose medical conditions, or recommend dangerous treatments.`,
