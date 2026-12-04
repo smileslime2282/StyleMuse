@@ -1,4 +1,5 @@
  "use client";
+import {getLabels} from "./lib/locale";
 import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useState } from "react";
 
@@ -62,6 +63,7 @@ const [chatOpen,setChatOpen]=useState(false);
 const [chatInput,setChatInput]=useState("");
 const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
+ const ui=getLabels(lang);
  const t=translations[lang]||extraTranslations[lang]||translations.en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
@@ -228,14 +230,14 @@ async function sendChat(e?:any){
 }
  
    return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
-  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">Account</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
+  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
   <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo" aria-hidden="true"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
-<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 <a href="/privacy">Photo & data information ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
+<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
-    <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{lang==="sr"?"Imam dozvolu za ovu fotografiju i razumem da se šalje AI servisu radi analize.":lang==="de"?"Ich darf dieses Foto verwenden und verstehe, dass es zur KI-Analyse übertragen wird.":"I have permission to use this photo and understand it is sent to an AI service for analysis."}</span></label>
+    <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
     <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
@@ -254,17 +256,17 @@ async function sendChat(e?:any){
   {tryOnError&&<><p className="error" role="alert">{tryOnError}</p><a className="secondary full" href="/account">Check your remaining AI allowance</a></>}
 {tryOnImage&&(
   <>
-    <div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>Original</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>AI preview</figcaption></figure></div>
+    <div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>{ui.original}</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>{ui.preview}</figcaption></figure></div>
     <a
       href={tryOnImage}
       download="StyleMuse-hairstyle.jpg"
       className="primary full"
       style={{display:"block",textAlign:"center",marginTop:12}}
     >
-      Download Photo ↓
+      {ui.download} ↓
     </a>
-    <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>Save look on this device ♡</button>
-    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":"Save privately to my account"}</button><a className="secondary full" href="/looks">Open cloud gallery</a></>}
+    <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>{ui.saveLocal} ♡</button>
+    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":ui.saveCloud}</button><a className="secondary full" href="/looks">{ui.gallery}</a></>}
     <p role="status">{saveNotice}</p>
   </>
 )}
@@ -298,7 +300,7 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
-{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?"Selected":"Compare"}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>Remove</button></div></article>)}</div></section>}
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?"Selected":ui.compare}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>{ui.remove}</button></div></article>)}</div></section>}
 <section className="how-it-works">
   <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
   <h2>
