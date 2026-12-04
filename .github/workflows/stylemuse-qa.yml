@@ -17,6 +17,7 @@ jobs:
       NEXT_TELEMETRY_DISABLED: "1"
       VERCEL_ENV: preview
       VERCEL_URL: stylemuse-test.vercel.app
+      VERCEL_BRANCH_URL: "127.0.0.1:3443"
       SUPABASE_URL: https://supabase.stylemuse.invalid
       SUPABASE_PUBLISHABLE_KEY: mock-publishable
       SUPABASE_SERVICE_ROLE_KEY: mock-service
@@ -48,6 +49,7 @@ jobs:
             if curl -fsS http://127.0.0.1:3100/api/account >/dev/null; then break; fi
             sleep 2
           done
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj "/CN=127.0.0.1" -addext "subjectAltName=IP:127.0.0.1" -keyout /tmp/stylemuse-qa-key.pem -out /tmp/stylemuse-qa-cert.pem 2>/dev/null
           if ! node --test tests/integration.mjs || ! node tests/mobile-browser.mjs; then
             cat /tmp/stylemuse-qa.log
             exit 1
