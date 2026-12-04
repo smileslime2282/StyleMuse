@@ -64,3 +64,48 @@
   .navright{gap:8px}
   .themeToggle{padding:9px 10px;font-size:10px}
 }
+
+/* Pricing and conversion page */
+.pricingPage{min-height:100vh;background:var(--cream);color:var(--ink);padding:0 24px 60px}
+.pricingNav{max-width:1120px;height:76px;margin:auto;display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line)}
+.pricingBack{font-size:12px;color:var(--muted)}
+.pricingHero{max-width:760px;text-align:center;margin:72px auto 42px}
+.pricingHero h1{font:500 clamp(42px,6vw,68px)/1.06 'Playfair Display',serif;letter-spacing:-2px;margin:18px 0}
+.pricingHero h1 em,.pricingValue h2 em{color:var(--rose);font-weight:500}
+.pricingHero>p{max-width:580px;margin:auto;color:var(--muted);font-size:15px;line-height:1.8}
+.planGrid{max-width:900px;margin:0 auto;display:grid;grid-template-columns:1fr 1fr;gap:18px;align-items:stretch}
+.planCard{position:relative;background:#fff;border:1px solid var(--line);border-radius:22px;padding:30px;display:flex;flex-direction:column;box-shadow:0 12px 35px #39222a08}
+.planFeatured{background:#2b222b;color:#fff;border-color:#2b222b;box-shadow:0 18px 50px #39222a22}
+.planPill{align-self:flex-start;border-radius:99px;background:#eab8c8;color:#352530;padding:8px 11px;font-size:9px;font-weight:700;letter-spacing:1px}
+.planName{font:24px 'Playfair Display',serif;margin:20px 0 8px}
+.planPrice{font:500 46px 'Playfair Display',serif;letter-spacing:-1px}
+.planPrice small{display:block;font:11px 'DM Sans',sans-serif;letter-spacing:0;color:var(--muted);margin-top:5px}
+.planFeatured .planPrice small,.planFeatured .planDescription{color:#d2c2cf}
+.planDescription{font-size:13px;line-height:1.6;color:var(--muted);min-height:42px}
+.planCard ul{list-style:none;padding:10px 0 20px;margin:0;display:grid;gap:14px}
+.planCard li{font-size:12px;line-height:1.5;display:flex;gap:10px}
+.planCard li span{color:var(--rose)}
+.planCta{width:100%;justify-content:center;text-align:center;margin-top:auto}
+.planCtaLight{display:block;border:1px solid var(--line);border-radius:99px;padding:15px;color:var(--ink);font-size:12px;font-weight:700}
+.planFeatured .primary{background:#efb8ca;color:#2b222b}
+.planNote{font-size:10px;line-height:1.6;color:#d2c2cf;text-align:center;margin:13px 0 0}
+.pricingValue{max-width:900px;margin:100px auto 0;padding:48px;border-radius:24px;background:#f4e7eb;display:grid;grid-template-columns:1fr 1fr;gap:35px}
+.pricingValue h2,.pricingFaq h2{font:500 36px/1.1 'Playfair Display',serif;margin:18px 0}
+.valuePoints{display:grid;gap:20px}
+.valuePoints p{display:flex;gap:16px;margin:0}
+.valuePoints b{font:22px 'Playfair Display',serif;color:var(--rose)}
+.valuePoints strong,.valuePoints small{display:block}
+.valuePoints strong{font-size:13px}
+.valuePoints small{font-size:11px;line-height:1.6;color:var(--muted);margin-top:5px}
+.pricingFaq{max-width:760px;margin:80px auto}
+.pricingFaq h2{text-align:center;margin-bottom:28px}
+.pricingFaq p{font-size:13px;line-height:1.8;color:var(--muted);padding:16px 0;border-bottom:1px solid var(--line)}
+.pricingFaq strong{color:var(--ink)}
+.pricingFooter{max-width:1120px;margin:auto;border-top:1px solid var(--line);padding-top:30px;display:flex;justify-content:space-between;align-items:center}
+.pricingFooter small{font-size:10px;color:var(--muted)}
+.theme-dark .pricingPage{background:var(--cream);color:var(--ink)}
+.theme-dark .planCard{background:#211b24;border-color:var(--line)}
+.theme-dark .planFeatured{background:#332735;border-color:#493b47}
+.theme-dark .pricingValue{background:#29212b}
+.theme-dark .planCtaLight{border-color:var(--line);color:var(--ink)}
+@media(max-width:680px){.pricingPage{padding:0 16px 40px}.pricingHero{margin:52px auto 30px}.planGrid,.pricingValue{grid-template-columns:1fr}.planCard{padding:24px}.pricingValue{padding:28px;margin-top:65px}.pricingValue h2,.pricingFaq h2{font-size:31px}.pricingFaq{margin:60px auto}.pricingFooter{gap:15px;flex-wrap:wrap}}
