@@ -42,7 +42,9 @@ const plans = [
   },
 ];
 
+export const dynamic = "force-dynamic";
 export default function PricingPage() {
+  const testCheckout = process.env.VERCEL_ENV === "preview" && Boolean(process.env.STRIPE_SECRET_KEY?.startsWith("sk_test_") && process.env.STRIPE_PRICE_ID);
   return (
     <main className="pricingPage">
       <header className="pricingNav">
@@ -62,7 +64,7 @@ export default function PricingPage() {
             <div className="planPrice">{plan.price}<small>{plan.cadence}</small></div>
             <p className="planDescription">{plan.description}</p>
             <ul>{plan.features.map((feature) => <li key={feature}><span>✦</span>{feature}</li>)}</ul>
-            <Link href={plan.href} className={plan.featured ? "primary planCta" : "planCta planCtaLight"}>{plan.cta}</Link>
+            {plan.featured && testCheckout ? <form action="/api/checkout" method="post"><button className="primary planCta" type="submit">Test Premium checkout</button><p className="planNote">Sandbox only. No real payment or Premium access.</p></form> : <Link href={plan.href} className={plan.featured ? "primary planCta" : "planCta planCtaLight"}>{plan.cta}</Link>}
             {plan.featured && <p className="planNote">Proposed price only. Checkout and subscription access are not active yet.</p>}
           </article>
         ))}
