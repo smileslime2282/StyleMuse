@@ -48,6 +48,7 @@ const [chatInput,setChatInput]=useState("");
 const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const t=translations[lang]||extraTranslations[lang]||translations.en;
+ useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
  const options:any={texture:["Straight","Wavy","Curly","Coily"],density:["Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
  async function analyze(){
@@ -82,14 +83,16 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     const data=await res.json();
     if(!res.ok)throw new Error(data.error||t.error);
     setResult(data);
+    void tryOn(data.hairstyle);
   }catch(e:any){
     setError(e.message||t.error);
   }finally{
     setBusy(false);
   }
 }
-async function tryOn(){
-  if(!photo||!result?.hairstyle)return;
+async function tryOn(hairstyleOverride?:string){
+  const hairstyle=hairstyleOverride||result?.hairstyle;
+  if(!photo||!hairstyle)return;
 
   setTryOnBusy(true);
   setTryOnError("");
@@ -123,7 +126,7 @@ async function tryOn(){
 
     const fd = new FormData();
     fd.append("photo",compressed,"photo.jpg");
-    fd.append("hairstyle",result.hairstyle);
+    fd.append("hairstyle",hairstyle);
 
     const res = await fetch("/api/try-on",{
       method:"POST",
