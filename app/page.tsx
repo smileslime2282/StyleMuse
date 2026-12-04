@@ -50,7 +50,7 @@ const [consent,setConsent]=useState(false);
 const [comparison,setComparison]=useState<number[]>([]);
 useEffect(()=>{accountUser().then(async u=>{setSignedIn(Boolean(u));if(u){const r=await fetch("/api/membership",{cache:"no-store"});if(r.ok)setPremium((await r.json()).premium===true);}}).catch(()=>setSignedIn(null));},[]);
 useEffect(()=>{try{const l=localStorage.getItem("sm-language")||navigator.language.split("-")[0].toLowerCase();if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
-useEffect(()=>{document.documentElement.lang=lang;try{localStorage.setItem("sm-language",lang);}catch{}},[lang]);
+useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";},[lang]);
 
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
@@ -68,8 +68,8 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
  const t=translations[lang]||extraTranslations[lang]||translations.en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
- function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving)return;if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
- function clearPhoto(){if(busy||tryOnBusy||cloudSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setConsent(false);}
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function clearPhoto(){if(busy||tryOnBusy||cloudSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
  function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
  
  const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
@@ -231,12 +231,12 @@ async function sendChat(e?:any){
 }
  
    return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
-  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
+  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} disabled={busy||tryOnBusy} value={lang} onChange={e=>{const next=e.target.value;setLang(next);try{localStorage.setItem("sm-language",next);}catch{}}}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
   <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo" aria-hidden="true"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
-<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
+<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
@@ -280,7 +280,7 @@ async function sendChat(e?:any){
     <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"#fff",color:"#292522",border:"1px solid #e8e0d8",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
       <div style={{padding:"14px 16px",background:"#292522",color:"#fff",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <strong>StyleMuse AI Stylist</strong>
-        <button type="button" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
+        <button type="button" aria-label="Close AI stylist" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
       </div>
       <div style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}>
         {chatMessages.length===0&&<p style={{fontSize:14}}>{lang==="sr"?"Ćao! Pitaj me za frizure i negu kose.":"Hi! Ask me about hairstyles and hair care."}</p>}
@@ -292,12 +292,12 @@ async function sendChat(e?:any){
         {chatBusy&&<small>{lang==="sr"?"AI razmišlja…":"Thinking…"}</small>}
       </div>
       <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid #eee7e0"}}>
-        <input value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={lang==="sr"?"Napiši poruku…":"Ask your stylist…"} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid #ddd2c8",borderRadius:10,fontSize:14}}/>
-        <button type="submit" disabled={chatBusy||!chatInput.trim()} style={{padding:"0 14px",border:0,borderRadius:10,background:"#292522",color:"#fff"}}>➤</button>
+        <input aria-label="Message to AI stylist" value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={lang==="sr"?"Napiši poruku…":"Ask your stylist…"} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid #ddd2c8",borderRadius:10,fontSize:14}}/>
+        <button type="submit" aria-label="Send message" disabled={chatBusy||!chatInput.trim()} style={{padding:"0 14px",border:0,borderRadius:10,background:"#292522",color:"#fff"}}>➤</button>
       </form>
     </section>
   )}
-  <button type="button" onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#292522",color:"#fff",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
+  <button type="button" aria-expanded={chatOpen} onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#292522",color:"#fff",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
