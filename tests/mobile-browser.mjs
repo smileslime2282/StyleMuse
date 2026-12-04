@@ -1,0 +1,42 @@
+import {chromium,devices} from "playwright";
+import assert from "node:assert/strict";
+const base="http://127.0.0.1:3100", origin="https://stylemuse-test.vercel.app";
+const jpeg=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDoaKKKzPUCiiigAooooAKKKKACiiigAooooA//2Q==","base64");
+const browser=await chromium.launch({headless:true});
+try{
+ const ctx=await browser.newContext({...devices["Pixel 7"],locale:"en-US",colorScheme:"light"});
+ const page=await ctx.newPage();const errors=[];
+ page.on("pageerror",e=>errors.push(e.message));
+ // The isolated app uses HTTPS production-style origin checks. Rewrite only local QA requests.
+ await page.route(base+"/api/**",route=>route.continue({headers:{...route.request().headers(),origin}}));
+ await page.goto(base+"/account");await page.locator('input[type=email]').fill("premium@example.invalid");await page.locator('input[type=password]').fill("test-password");
+ await page.getByRole("button",{name:"Sign in",exact:true}).click();
+ await page.getByText("Premium — sandbox subscription verified").waitFor();
+ await page.getByRole("link",{name:"Open my hair studio"}).click();
+ const analysis=page.locator("#scanner .fields > button.primary");
+ await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
+ assert.equal(await analysis.isEnabled(),false,"Consent required");
+ await page.locator(".consent input").check();await analysis.click();
+ await page.locator(".resultHero h3").waitFor();
+ const preview=page.locator('img[alt="AI-generated hairstyle preview"]');
+ await preview.waitFor({timeout:30000});await page.waitForFunction(()=>Array.from(document.images).some(x=>x.alt==="AI-generated hairstyle preview"&&x.complete&&x.naturalWidth>0));
+ await page.getByRole("button",{name:/Save on this device/}).click();await page.getByText("Saved on this device.",{exact:true}).waitFor();
+ await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
+ await page.locator(".lookActions button").filter({hasText:"Remove"}).first().click();assert.equal(await page.getByRole("heading",{name:"Saved looks"}).count(),0);
+ await page.getByRole("button",{name:"✦ AI Stylist",exact:true}).click();await page.getByPlaceholder("Ask your stylist…").fill("How do I style this?");
+ await page.getByPlaceholder("Ask your stylist…").press("Enter");await page.getByText("Use a heat protectant before styling.",{exact:true}).waitFor();
+ await page.getByRole("button",{name:"Close",exact:true}).click();
+ await page.locator(".navright select").selectOption("sr");await page.getByRole("link",{name:"Nalog",exact:true}).waitFor();
+ await page.reload();await page.waitForFunction(()=>document.documentElement.lang==="sr");
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Mobile horizontal overflow");
+ await page.locator(".navright select").selectOption("ar");await page.waitForFunction(()=>document.querySelector("main")?.dir==="rtl");
+ await page.locator(".navright select").selectOption("en");await page.getByRole("link",{name:"Account",exact:true}).click();
+ await page.getByRole("link",{name:"My gallery",exact:true}).click();await page.getByRole("heading",{name:"My gallery",exact:true}).waitFor();
+ await page.getByRole("heading",{name:"Soft waves",exact:true}).waitFor();
+ page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Remove",exact:true}).click();await page.getByText("Removed from your account.",{exact:true}).waitFor();
+ await page.goto(base+"/pricing");await page.getByRole("button",{name:"Test Premium checkout"}).waitFor();
+ assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Pricing horizontal overflow");
+ assert.deepEqual(errors,[]);
+ console.log("PASS Android mobile browser: sign in, upload, consent, automatic preview, local and cloud gallery, chat, locale persistence, RTL, pricing, layout");
+ await ctx.close();
+}finally{await browser.close();}
