@@ -23,7 +23,22 @@ export async function POST(req:NextRequest){
  if(!origin)return reply("Invalid origin.",403);
  try{
  if(Number(req.headers.get("content-length")||0)>10000)return reply("Invalid request.",400);
- const {action,email,password}=await req.json();
+ const {action,email,password,token:recoveryToken}=await req.json();
+ if(action==="recover"){
+ if(typeof email!=="string"||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return reply("Enter a valid email address.",400);
+ const r=await fetch(url+"/auth/v1/recover?redirect_to="+encodeURIComponent(origin+"/account/reset"),{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify({email:email.trim().toLowerCase()}),cache:"no-store"});
+ if(r.status===429)return reply("Too many requests. Try again later.",429);
+ if(r.status>=500)return reply("Password recovery temporarily unavailable.",503);
+ return NextResponse.json({ok:true},{headers:noStore});
+ }
+ if(action==="resetPassword"){
+ if(typeof recoveryToken!=="string"||recoveryToken.length>8000||typeof password!=="string"||password.length<8||password.length>128)return reply("Invalid recovery link or password.",400);
+ const headers={apikey:key,Authorization:"Bearer "+recoveryToken,"Content-Type":"application/json"};
+ const r=await fetch(url+"/auth/v1/user",{method:"PUT",headers,body:JSON.stringify({password}),cache:"no-store"});
+ if(!r.ok)return reply("This recovery link is invalid or expired, or your password does not meet the requirements.",400);
+ await fetch(url+"/auth/v1/logout?scope=global",{method:"POST",headers}).catch(()=>{});
+ return clear(NextResponse.json({ok:true},{headers:noStore}));
+ }
  if(action==="logout"){
  const token=req.cookies.get(cookie)?.value;
  if(token)await fetch(url+"/auth/v1/logout?scope=local",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+token}}).catch(()=>{});
