@@ -47,7 +47,7 @@ const [signedIn,setSignedIn]=useState<boolean|null>(null);
 const [consent,setConsent]=useState(false);
 const [comparison,setComparison]=useState<number[]>([]);
 useEffect(()=>{accountUser().then(async u=>{setSignedIn(Boolean(u));if(u){const r=await fetch("/api/membership",{cache:"no-store"});if(r.ok)setPremium((await r.json()).premium===true);}}).catch(()=>setSignedIn(null));},[]);
-useEffect(()=>{try{const l=localStorage.getItem("sm-language");if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
+useEffect(()=>{try{const l=localStorage.getItem("sm-language")||navigator.language.split("-")[0].toLowerCase();if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
 useEffect(()=>{document.documentElement.lang=lang;try{localStorage.setItem("sm-language",lang);}catch{}},[lang]);
 
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
@@ -99,6 +99,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     });
     const fd=new FormData();
     fd.append("photo",compressed);
+    fd.append("consent","yes");
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
     const res=await authenticatedFetch("/api/analyze",{method:"POST",body:fd});
@@ -148,6 +149,7 @@ async function tryOn(hairstyleOverride?:string){
 
     const fd = new FormData();
     fd.append("photo",compressed,"photo.jpg");
+    fd.append("consent","yes");
     fd.append("hairstyle",hairstyle);
 
     const res = await authenticatedFetch("/api/try-on",{
@@ -227,7 +229,7 @@ async function sendChat(e?:any){
  
    return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
   <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">Account</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
-  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
+  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo" aria-hidden="true"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
@@ -249,7 +251,7 @@ async function sendChat(e?:any){
   >
     {tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦"}
   </button>}
-  {tryOnError&&<p className="error">{tryOnError}</p>}
+  {tryOnError&&<><p className="error" role="alert">{tryOnError}</p><a className="secondary full" href="/account">Check your remaining AI allowance</a></>}
 {tryOnImage&&(
   <>
     <div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>Original</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>AI preview</figcaption></figure></div>
