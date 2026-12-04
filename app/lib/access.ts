@@ -1,5 +1,6 @@
 import "server-only";
 import {NextRequest,NextResponse} from "next/server";
+import {billingConfig,stripeHeaders,allowedBillingOrigin} from "./billing-config";
 export const noStore={"Cache-Control":"no-store"};
 export function error(message:string,status:number){return NextResponse.json({error:message},{status,headers:noStore});}
 export function trustedOrigin(req:NextRequest){
@@ -18,13 +19,13 @@ export async function verifiedUser(req:NextRequest){
  return typeof u.id==="string"&&/^[a-f0-9-]{36}$/i.test(u.id)&&typeof u.email==="string"&&u.email_confirmed_at?{id:u.id as string,email:u.email as string}:null;
 }
 async function searchSubscriptions(userId:string){
- const key=process.env.STRIPE_SECRET_KEY,price=process.env.STRIPE_PRICE_ID;
- if(process.env.VERCEL_ENV!=="preview"||!key?.startsWith("sk_test_")||!price)return [];
+ const c=billingConfig();if(!c)return [];
+ const {price}=c;
  const query=new URLSearchParams({query:"metadata['stylemuse_user_id']:'"+userId+"'",limit:"100"});
- const res=await fetch("https://api.stripe.com/v1/subscriptions/search?"+query,{headers:{Authorization:"Bearer "+key},cache:"no-store"});
+ const res=await fetch("https://api.stripe.com/v1/subscriptions/search?"+query,{headers:stripeHeaders(c),cache:"no-store"});
  if(!res.ok)throw Error("Subscription check unavailable");
  const data=await res.json();
- return (Array.isArray(data.data)?data.data:[]).filter((s:any)=>s.livemode===false&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
+ return (Array.isArray(data.data)?data.data:[]).filter((s:any)=>s.livemode===c.live&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
 }
 export function stripeTestKey(){
  const key=process.env.STRIPE_SECRET_KEY;
@@ -36,9 +37,9 @@ function billingDb(){
  return {url,headers:{apikey:key,Authorization:"Bearer "+key}};
 }
 export async function billingCustomer(userId:string):Promise<string|null>{
- if(!stripeTestKey())return null;
+ const c=billingConfig();if(!c)return null;
  const {url,headers}=billingDb();
- const query=new URLSearchParams({environment:"eq.preview",user_id:"eq."+userId,select:"customer_id"});
+ const query=new URLSearchParams({environment:"eq."+c.environment,user_id:"eq."+userId,select:"customer_id"});
  const r=await fetch(url+"/rest/v1/sm_billing_customer?"+query,{headers,cache:"no-store"});
  if(!r.ok)throw Error("Billing account unavailable");
  const rows=await r.json();
@@ -47,39 +48,40 @@ export async function billingCustomer(userId:string):Promise<string|null>{
  return typeof id==="string"&&/^cus_[A-Za-z0-9]+$/.test(id)?id:null;
 }
 export async function subscriptions(userId:string){
- const key=stripeTestKey(),price=process.env.STRIPE_PRICE_ID;
- if(!key||!price)return [];
+ const c=billingConfig();if(!c)return [];
+ const {price}=c;
  const customer=await billingCustomer(userId);
  if(!customer)return searchSubscriptions(userId);
  const query=new URLSearchParams({customer,status:"all",limit:"100"});
- const r=await fetch("https://api.stripe.com/v1/subscriptions?"+query,{headers:{Authorization:"Bearer "+key},cache:"no-store"});
+ const r=await fetch("https://api.stripe.com/v1/subscriptions?"+query,{headers:stripeHeaders(c),cache:"no-store"});
  if(!r.ok)throw Error("Subscription check unavailable");
  const d=await r.json();
- return (Array.isArray(d.data)?d.data:[]).filter((s:any)=>s.livemode===false&&s.customer===customer&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
+ return (Array.isArray(d.data)?d.data:[]).filter((s:any)=>s.livemode===c.live&&s.customer===customer&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
 }
 export async function ensureBillingCustomer(user:{id:string,email:string}){
- const key=stripeTestKey();if(!key)throw Error("Test billing unavailable");
+ const c=billingConfig();if(!c)throw Error("Billing unavailable");
  const existing=await billingCustomer(user.id);if(existing)return existing;
  const prior=await searchSubscriptions(user.id);
  const selected=prior.filter((s:any)=>typeof s.customer==="string"&&/^cus_[A-Za-z0-9]+$/.test(s.customer)).sort((a:any,b:any)=>Number(["active","past_due","unpaid","trialing","incomplete"].includes(b.status))-Number(["active","past_due","unpaid","trialing","incomplete"].includes(a.status))||b.created-a.created)[0];
  let customer=selected?.customer as string|undefined;
  if(!customer){
- const r=await fetch("https://api.stripe.com/v1/customers",{method:"POST",headers:{Authorization:"Bearer "+key,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"stylemuse-sandbox-customer-"+user.id},body:new URLSearchParams({email:user.email,"metadata[stylemuse_user_id]":user.id}),cache:"no-store"});
+ const r=await fetch("https://api.stripe.com/v1/customers",{method:"POST",headers:{...stripeHeaders(c),"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"stylemuse-"+c.environment+"-customer-"+user.id},body:new URLSearchParams({email:user.email,"metadata[stylemuse_user_id]":user.id}),cache:"no-store"});
  const d=await r.json();
- if(!r.ok||d.livemode!==false||typeof d.id!=="string"||!/^cus_[A-Za-z0-9]+$/.test(d.id))throw Error("Could not create test customer");
+ if(!r.ok||d.livemode!==c.live||typeof d.id!=="string"||!/^cus_[A-Za-z0-9]+$/.test(d.id))throw Error("Could not create test customer");
  customer=d.id;
  }
  const {url,headers}=billingDb();
- const saved=await fetch(url+"/rest/v1/sm_billing_customer?on_conflict=environment,user_id",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({environment:"preview",user_id:user.id,customer_id:customer}),cache:"no-store"});
+ const saved=await fetch(url+"/rest/v1/sm_billing_customer?on_conflict=environment,user_id",{method:"POST",headers:{...headers,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({environment:c.environment,user_id:user.id,customer_id:customer}),cache:"no-store"});
  if(!saved.ok)throw Error("Could not link billing account");
  const linked=await billingCustomer(user.id);if(!linked)throw Error("Billing account unavailable");return linked;
 }
 export async function checkoutLease(userId:string,origin:string){
+ const c=billingConfig();if(!c)throw Error("Billing unavailable");
  const {url,headers}=billingDb();
- const r=await fetch(url+"/rest/v1/rpc/sm_checkout_lease",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({p_env:"preview",p_user:userId,p_origin:origin}),cache:"no-store"});
+ const r=await fetch(url+"/rest/v1/rpc/sm_checkout_lease",{method:"POST",headers:{...headers,"Content-Type":"application/json"},body:JSON.stringify({p_env:c.environment,p_user:userId,p_origin:origin}),cache:"no-store"});
  if(!r.ok)throw Error("Checkout unavailable");
  const d=await r.json(),a=d[0];
- if(typeof a?.attempt_id!=="string"||!/^https:\/\/[A-Za-z0-9.-]+\.vercel\.app$/.test(a.origin)||!Number.isFinite(Date.parse(a.expires_at)))throw Error("Invalid checkout attempt");
+ if(typeof a?.attempt_id!=="string"||!allowedBillingOrigin(a.origin,c)||!Number.isFinite(Date.parse(a.expires_at)))throw Error("Invalid checkout attempt");
  return {id:a.attempt_id as string,origin:a.origin as string,expires:Math.floor(Date.parse(a.expires_at)/1000)};
 }
 export async function isPremium(userId:string){return (await subscriptions(userId)).some((s:any)=>s.status==="active");}
