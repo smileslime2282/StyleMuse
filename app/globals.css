@@ -109,3 +109,5 @@
 .theme-dark .pricingValue{background:#29212b}
 .theme-dark .planCtaLight{border-color:var(--line);color:var(--ink)}
 @media(max-width:680px){.pricingPage{padding:0 16px 40px}.pricingHero{margin:52px auto 30px}.planGrid,.pricingValue{grid-template-columns:1fr}.planCard{padding:24px}.pricingValue{padding:28px;margin-top:65px}.pricingValue h2,.pricingFaq h2{font-size:31px}.pricingFaq{margin:60px auto}.pricingFooter{gap:15px;flex-wrap:wrap}}
+
+.pricingNavLink{font-size:11px;font-weight:700;color:var(--rose);letter-spacing:.3px}.pricingNavLink:hover{text-decoration:underline}.theme-dark .pricingNavLink{color:var(--rose)}
