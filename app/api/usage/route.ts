@@ -16,6 +16,6 @@ export async function GET(req:NextRequest){
  const canManage=subs.length>0;
  const usage=Object.entries(limits).map(([feature,values])=>{const used=Number(rows.find((x:any)=>x.feature===feature)?.used||0),limit=values[premium?1:0];return {feature,used,limit,remaining:Math.max(0,limit-used)};});
  const now=new Date(),reset=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1));
- return NextResponse.json({premium,usage,reset:reset.toISOString(),canManage,cancelScheduled:active?.cancel_at_period_end===true||Boolean(active?.cancel_at)},{headers:noStore});
+ return NextResponse.json({premium,usage,reset:reset.toISOString(),canManage,cancelScheduled:active?.cancel_at_period_end===true||Boolean(active?.cancel_at),billingMode:process.env.VERCEL_ENV==="preview"?"sandbox":"production"},{headers:noStore});
  }catch{return error("Usage unavailable.",503);}
 }
