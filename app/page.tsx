@@ -42,10 +42,12 @@ export default function Home(){
  const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
+const [premium,setPremium]=useState(false);
+useEffect(()=>{fetch("/api/membership",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setPremium(d?.premium===true)).catch(()=>{});},[]);
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
-useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,3));}catch{}},[]);
-function saveLook(){try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
+useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
+function saveLook(){try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
 function removeLook(i:number){try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
@@ -278,7 +280,7 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
-{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>Up to three previews stored in this browser, not in an online account. Remove them anytime.</p><div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><button type="button" onClick={()=>removeLook(i)}>Remove</button></article>)}</div></section>}
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime.</p><div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><button type="button" onClick={()=>removeLook(i)}>Remove</button></article>)}</div></section>}
 <section className="how-it-works">
   <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
   <h2>
