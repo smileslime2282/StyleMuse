@@ -1,4 +1,5 @@
  "use client";
+import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useState } from "react";
 
 const translations: Record<string, Record<string,string>> = {
@@ -45,14 +46,14 @@ const [premium,setPremium]=useState(false);
 const [signedIn,setSignedIn]=useState<boolean|null>(null);
 const [consent,setConsent]=useState(false);
 const [comparison,setComparison]=useState<number[]>([]);
-useEffect(()=>{fetch("/api/account",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setSignedIn(Boolean(d?.user))).catch(()=>setSignedIn(null));},[]);
+useEffect(()=>{accountUser().then(async u=>{setSignedIn(Boolean(u));if(u){const r=await fetch("/api/membership",{cache:"no-store"});if(r.ok)setPremium((await r.json()).premium===true);}}).catch(()=>setSignedIn(null));},[]);
 useEffect(()=>{try{const l=localStorage.getItem("sm-language");if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
 useEffect(()=>{document.documentElement.lang=lang;try{localStorage.setItem("sm-language",lang);}catch{}},[lang]);
-useEffect(()=>{fetch("/api/membership",{cache:"no-store"}).then(r=>r.ok?r.json():null).then(d=>setPremium(d?.premium===true)).catch(()=>{});},[]);
+
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
 useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
-function saveLook(){if(savedLooks.some(l=>l.image===tryOnImage)){setSaveNotice("Already saved.");return;}try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
+function saveLook(){setComparison([]);if(savedLooks.some(l=>l.image===tryOnImage)){setSaveNotice("Already saved.");return;}if(savedLooks.length>=(premium?10:3)){setSaveNotice("Your collection is full. Remove a saved look before adding a new one.");return;}try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
 function removeLook(i:number){setComparison([]);try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
@@ -98,7 +99,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     fd.append("photo",compressed);
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
-    const res=await fetch("/api/analyze",{method:"POST",body:fd});
+    const res=await authenticatedFetch("/api/analyze",{method:"POST",body:fd});
     const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
     setResult(data);
@@ -147,7 +148,7 @@ async function tryOn(hairstyleOverride?:string){
     fd.append("photo",compressed,"photo.jpg");
     fd.append("hairstyle",hairstyle);
 
-    const res = await fetch("/api/try-on",{
+    const res = await authenticatedFetch("/api/try-on",{
       method:"POST",
       body:fd
     });
@@ -190,7 +191,7 @@ async function sendChat(e?:any){
   setChatBusy(true);
 
   try{
-    const res=await fetch("/api/chat",{
+    const res=await authenticatedFetch("/api/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
@@ -231,7 +232,7 @@ async function sendChat(e?:any){
 <label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 <a href="/privacy">Photo & data information ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{lang==="sr"?"Imam dozvolu za ovu fotografiju i razumem da se šalje AI servisu radi analize.":lang==="de"?"Ich darf dieses Foto verwenden und verstehe, dass es zur KI-Analyse übertragen wird.":"I have permission to use this photo and understand it is sent to an AI service for analysis."}</span></label>
-    {signedIn===false&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
+    {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
     <button className="primary full" disabled={busy||tryOnBusy||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
