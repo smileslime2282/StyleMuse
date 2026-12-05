@@ -64,7 +64,7 @@ try{
  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Withdraw deletion request",exact:true}).click();await page.getByText("Request withdrawn.",{exact:true}).waitFor();
  await page.getByText("Privacy controls",{exact:true}).click();
  await page.getByRole("link",{name:"My gallery",exact:true}).click();await page.getByRole("heading",{name:"My gallery",exact:true}).waitFor();
- await page.getByRole("heading",{name:"Soft waves",exact:true}).waitFor();
+ await page.getByRole("heading",{name:"Low taper fade, textured top",exact:true}).waitFor();
  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Remove",exact:true}).click();await page.getByText("Removed from your account.",{exact:true}).waitFor();
  await page.goto(base+"/pricing");await page.getByRole("button",{name:"Test Premium checkout"}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Pricing horizontal overflow");
