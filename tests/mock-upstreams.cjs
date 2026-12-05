@@ -85,7 +85,7 @@ globalThis.fetch=async function(input,init){
   if(path==="/v1/responses"){
    const d=await body();
    const brief=JSON.stringify(d.input||[]);const custom=brief.includes("Low taper fade, textured top")&&(brief.includes("Thick wavy hair")||(brief.includes("Wavy")&&brief.includes("Thick")&&brief.includes("Short")));
-   const content=d.instructions?"Use a heat protectant before styling.":JSON.stringify({hairstyle:"Soft waves",summary:custom?"Custom brief received":"Soft movement",why:"Fits the profile",steps:["Prepare","Style"],tools:["Brush"],salon_request:"Soft waves, please."});
+   const content=d.instructions?"Use a heat protectant before styling.":JSON.stringify({hairstyle:"Soft waves",summary:custom?"Custom brief received":brief.includes("Selection mode: automatic")&&!brief.includes("Low taper fade, textured top")?"Automatic recommendation received":"Soft movement",why:"Fits the profile",steps:["Prepare","Style"],tools:["Brush"],salon_request:"Soft waves, please."});
    return json({id:"resp_mock",object:"response",status:"completed",output:[{id:"msg_mock",type:"message",status:"completed",role:"assistant",content:[{type:"output_text",text:content,annotations:[]}]}]});
   }
  }

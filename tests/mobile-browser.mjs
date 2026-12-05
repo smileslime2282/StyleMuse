@@ -41,7 +41,7 @@ try{
  const analysis=page.locator("#scanner .fields > button.primary");
  await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
  assert.equal(await analysis.isEnabled(),false,"Consent required");
- await page.getByPlaceholder("e.g. low taper fade, textured top, keep natural dark color").fill("Low taper fade, textured top");assert.equal(await page.locator("#scanner textarea").count(),1,"Only the optional desired hairstyle description remains");await page.getByLabel("Natural hair texture",{exact:true}).selectOption("Wavy");await page.getByLabel("Hair density",{exact:true}).selectOption("Thick");await page.getByLabel("Current length",{exact:true}).selectOption("Short");
+ assert.equal(await page.getByRole("button",{name:"Let AI choose for me",exact:true}).getAttribute("aria-pressed"),"true");assert.equal(await page.locator("#scanner textarea").count(),0,"AI mode needs no description");await page.getByRole("button",{name:"My own hairstyle",exact:true}).click();await page.getByPlaceholder("e.g. low taper fade, textured top, keep natural dark color").fill("Low taper fade, textured top");assert.equal(await page.locator("#scanner textarea").count(),1,"Only the desired hairstyle description remains");await page.getByLabel("Natural hair texture",{exact:true}).selectOption("Wavy");await page.getByLabel("Hair density",{exact:true}).selectOption("Thick");await page.getByLabel("Current length",{exact:true}).selectOption("Short");
  await page.locator(".consent input").first().check();await analysis.click();
  await page.locator(".resultHero h3").waitFor();await page.getByText("Custom brief received",{exact:true}).waitFor();
  const preview=page.locator('img[alt="AI-generated hairstyle preview"]');
@@ -51,6 +51,7 @@ try{
  await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
  await page.locator(".lookActions button").filter({hasText:"Remove"}).first().click();assert.equal(await page.getByRole("heading",{name:"Saved looks"}).count(),0);
  await page.locator(".alternativeLook select").selectOption("Sleek bob");await page.getByRole("button",{name:"Generate another preview",exact:true}).click();await page.locator(".previewStyle").filter({hasText:"Sleek bob"}).waitFor();
+ await page.getByRole("button",{name:"Let AI choose for me",exact:true}).click();assert.equal(await page.locator("#scanner textarea").count(),0);await analysis.click();await page.getByText("Automatic recommendation received",{exact:true}).waitFor();await page.getByText("AI’s personalized pick",{exact:true}).waitFor();await page.locator(".previewStyle").filter({hasText:"Soft waves"}).waitFor();
  await page.getByRole("button",{name:"✦ AI Stylist",exact:true}).click();await page.getByPlaceholder("Ask your stylist…").fill("How do I style this?");
  await page.getByPlaceholder("Ask your stylist…").press("Enter");await page.getByText("Use a heat protectant before styling.",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
