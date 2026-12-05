@@ -41,7 +41,7 @@ try{
  const analysis=page.locator("#scanner .fields > button.primary");
  await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
  assert.equal(await analysis.isEnabled(),false,"Consent required");
- await page.getByPlaceholder("e.g. low taper fade, textured top, keep natural dark color").fill("Low taper fade, textured top");await page.getByPlaceholder("e.g. thick, wavy, hard to style at the sides").fill("Thick wavy hair");
+ await page.getByPlaceholder("e.g. low taper fade, textured top, keep natural dark color").fill("Low taper fade, textured top");assert.equal(await page.locator("#scanner textarea").count(),1,"Only the optional desired hairstyle description remains");await page.getByLabel("Natural hair texture",{exact:true}).selectOption("Wavy");await page.getByLabel("Hair density",{exact:true}).selectOption("Thick");await page.getByLabel("Current length",{exact:true}).selectOption("Short");
  await page.locator(".consent input").first().check();await analysis.click();
  await page.locator(".resultHero h3").waitFor();await page.getByText("Custom brief received",{exact:true}).waitFor();
  const preview=page.locator('img[alt="AI-generated hairstyle preview"]');

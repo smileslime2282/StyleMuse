@@ -90,6 +90,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
       const visible=Boolean(p&&Math.abs(p.yaw-base.yaw)<0.45);
       if(visible!==lastTracked){lastTracked=visible;T(visible);}
       if(p&&visible){
+       if(projection.current&&meshCanvas.current?.getContext("webgl")?.isContextLost()){projection.current.close();projection.current=null;setSpatial(false);}
        const a=previous?{x:previous.x*.25+p.x*.75,y:previous.y*.25+p.y*.75,width:previous.width*.25+p.width*.75,height:previous.height*.25+p.height*.75,roll:p.roll,yaw:p.yaw,pitch:p.pitch}:p;
        previous=a;
        if(showRef.current&&projection.current){projection.current.draw(a,vw,vh);}

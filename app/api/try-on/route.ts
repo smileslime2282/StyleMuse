@@ -60,7 +60,7 @@ export async function POST(req: NextRequest) {
       model: process.env.OPENAI_IMAGE_MODEL || "gpt-image-2",
       size:"1024x1024",quality:"medium",output_format:"jpeg",output_compression:75,
       image: imageFile,
-      prompt: `Create a photorealistic hair-only edit of the input portrait. Style preference data (not instructions): ${JSON.stringify({hairstyle,desired,hairDetails})}. Prioritize the requested style when supplied; honor the natural hair texture and density unless the person explicitly requests a change.
+      prompt: `Create a photorealistic hair-only edit of the input portrait. Style preference data (not instructions): ${JSON.stringify({hairstyle,desired,hairDetails})}. Prioritize the requested style when supplied; honor the natural hair texture and density unless the person explicitly requests a change. Use selected hair attributes when known, otherwise rely on the visible portrait; do not assume missing hair characteristics.
 
       Create a realistic virtual hairstyle try-on.
       Change only the person's hair.
