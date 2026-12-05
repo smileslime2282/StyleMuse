@@ -1,5 +1,6 @@
 const nextConfig = {
  poweredByHeader:false,
+ images:{remotePatterns:[{protocol:"https",hostname:"images.pexels.com",pathname:"/photos/32349722/pexels-photo-32349722.jpeg"},{protocol:"https",hostname:"images.pexels.com",pathname:"/photos/4186422/pexels-photo-4186422.jpeg"}]},
  async headers(){return [{source:"/:path*",headers:[
  {key:"X-Content-Type-Options",value:"nosniff"},
  {key:"Referrer-Policy",value:"strict-origin-when-cross-origin"},
