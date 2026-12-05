@@ -16,7 +16,7 @@ export async function POST(req:NextRequest){
  if(subs.some((s:any)=>["active","trialing","past_due","unpaid","incomplete","paused"].includes(s.status)))return NextResponse.redirect(origin+"/account",303);
  const headers=stripeHeaders(c);
  // The live launch must use the approved EUR monthly tax-inclusive price.
- if(c.live){const p=await fetch("https://api.stripe.com/v1/prices/"+encodeURIComponent(price),{headers,cache:"no-store"});const d=await p.json();if(!p.ok||d.livemode!==true||d.active!==true||d.currency!=="eur"||d.unit_amount!==(plan==="starter"?200:799)||d.recurring?.interval!=="month"||d.recurring?.interval_count!==1||d.tax_behavior!=="inclusive")return error("Approved launch price is not configured.",503);}
+ {const p=await fetch("https://api.stripe.com/v1/prices/"+encodeURIComponent(price),{headers,cache:"no-store"});const d=await p.json();if(!p.ok||d.livemode!==c.live||d.active!==true||d.currency!=="eur"||d.unit_amount!==(plan==="starter"?200:799)||d.recurring?.interval!=="month"||d.recurring?.interval_count!==1||(c.live&&d.tax_behavior!=="inclusive"))return error("Approved launch price is not configured.",503);}
  const customer=await ensureBillingCustomer(user);
  // Reuse an existing hosted session rather than opening another concurrent subscription.
  const open=await fetch("https://api.stripe.com/v1/checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"100"}),{headers,cache:"no-store"});
