@@ -20,12 +20,12 @@ export async function verifiedUser(req:NextRequest){
 }
 async function searchSubscriptions(userId:string){
  const c=billingConfig();if(!c)return [];
- const {price}=c;
+ const {price,starterPrice}=c;
  const query=new URLSearchParams({query:"metadata['stylemuse_user_id']:'"+userId+"'",limit:"100"});
  const res=await fetch("https://api.stripe.com/v1/subscriptions/search?"+query,{headers:stripeHeaders(c),cache:"no-store"});
  if(!res.ok)throw Error("Subscription check unavailable");
  const data=await res.json();
- return (Array.isArray(data.data)?data.data:[]).filter((s:any)=>s.livemode===c.live&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
+ return (Array.isArray(data.data)?data.data:[]).filter((s:any)=>s.livemode===c.live&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>[price,starterPrice].includes(i.price?.id)));
 }
 export function stripeTestKey(){
  const key=process.env.STRIPE_SECRET_KEY;
@@ -49,14 +49,14 @@ export async function billingCustomer(userId:string):Promise<string|null>{
 }
 export async function subscriptions(userId:string){
  const c=billingConfig();if(!c)return [];
- const {price}=c;
+ const {price,starterPrice}=c;
  const customer=await billingCustomer(userId);
  if(!customer)return searchSubscriptions(userId);
  const query=new URLSearchParams({customer,status:"all",limit:"100"});
  const r=await fetch("https://api.stripe.com/v1/subscriptions?"+query,{headers:stripeHeaders(c),cache:"no-store"});
  if(!r.ok)throw Error("Subscription check unavailable");
  const d=await r.json();
- return (Array.isArray(d.data)?d.data:[]).filter((s:any)=>s.livemode===c.live&&s.customer===customer&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>i.price?.id===price));
+ return (Array.isArray(d.data)?d.data:[]).filter((s:any)=>s.livemode===c.live&&s.customer===customer&&s.metadata?.stylemuse_user_id===userId&&s.items?.data?.some((i:any)=>[price,starterPrice].includes(i.price?.id)));
 }
 export async function ensureBillingCustomer(user:{id:string,email:string}){
  const c=billingConfig();if(!c)throw Error("Billing unavailable");
@@ -84,14 +84,21 @@ export async function checkoutLease(userId:string,origin:string){
  if(typeof a?.attempt_id!=="string"||!allowedBillingOrigin(a.origin,c)||!Number.isFinite(Date.parse(a.expires_at)))throw Error("Invalid checkout attempt");
  return {id:a.attempt_id as string,origin:a.origin as string,expires:Math.floor(Date.parse(a.expires_at)/1000)};
 }
-export async function isPremium(userId:string){return (await subscriptions(userId)).some((s:any)=>s.status==="active");}
+export function membership(subs:any[]):"none"|"starter"|"premium"{
+ const c=billingConfig();if(!c)return "none";
+ const has=(p:string)=>subs.some(s=>s.status==="active"&&s.items?.data?.some((i:any)=>i.price?.id===p));
+ return has(c.price)?"premium":has(c.starterPrice)?"starter":"none";
+}
+export async function isPremium(userId:string){return membership(await subscriptions(userId))==="premium";}
 export const limits={analysis:[1,30,100],image:[1,8,20],chat:[3,100,200]} as const;
 export async function reserve(req:NextRequest,feature:keyof typeof limits):Promise<NextResponse|null>{
  try{
  if(!trustedOrigin(req))return error("Invalid request origin.",403);
  const user=await verifiedUser(req);
  if(!user)return error("Please sign in with a verified email first.",401);
- const premium=await isPremium(user.id);
+ const plan=membership(await subscriptions(user.id));
+ if(plan==="none")return error("Choose a paid Starter or Premium plan to use AI.",402);
+ const premium=plan==="premium";
  const env=process.env.VERCEL_ENV==="preview"?"preview":"production";
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key)return error("AI access is not configured.",503);
