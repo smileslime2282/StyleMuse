@@ -2,6 +2,7 @@
 import {useEffect,useRef,useState} from "react";
 import type {FaceLandmarker,ImageSegmenter,NormalizedLandmark} from "@mediapipe/tasks-vision";
 import {createHairProjection} from "../lib/hair-projection";
+import {mirrorText} from "../lib/mirror-locale";
 
 type Point={x:number;y:number};
 function anchor(points:NormalizedLandmark[],w:number,h:number){
@@ -25,7 +26,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  const [active,A]=useState(false),[loading,L]=useState(false),[error,E]=useState(""),[tracking,T]=useState(false),[showHair,S]=useState(true);
  const showRef=useRef(true);
  const [spatial,setSpatial]=useState(false);
- const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:en;
+ const pick=(en:string,sr:string,de:string)=>mirrorText(lang,en,sr,de);
  function release(){
   generation.current++;cancelAnimationFrame(frame.current);
   projection.current?.close();projection.current=null;
@@ -38,7 +39,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  useEffect(()=>{const hidden=()=>{if(document.hidden)stop()};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);release();};},[image]);
  async function start(){
   if(loading||active)return;
-  E("");L(true);T(false);const run=++generation.current;
+  E("");L(true);T(false);showRef.current=true;S(true);const run=++generation.current;
   const current=()=>run===generation.current;
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Error("Camera not supported.");
@@ -54,7 +55,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
    if(!current()){f.close();return;}face.current=f;
    const landmarks=f.detect(portrait).faceLandmarks[0],base=landmarks&&anchor(landmarks,w,h);
    if(!base)throw Error("No clear face in generated preview.");
-   const s=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetPath:HAIR,delegate:"CPU"},runningMode:"IMAGE",outputCategoryMask:true,outputConfidenceMasks:false});
+   const s=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetPath:HAIR,delegate:"CPU"},runningMode:"IMAGE",outputCategoryMask:true,outputConfidenceMasks:true});
    if(!current()){s.close();return;}seg.current=s;
    let pixels=0;
    s.segment(portrait,result=>{
@@ -62,7 +63,13 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
     const maskCanvas=document.createElement("canvas");maskCanvas.width=mask.width;maskCanvas.height=mask.height;
     const mc=maskCanvas.getContext("2d");if(!mc)throw Error("Mask canvas unavailable.");
     const labels=mask.getAsUint8Array(),rgba=mc.createImageData(mask.width,mask.height);
-    for(let i=0;i<labels.length;i++){if(labels[i]===1){rgba.data[i*4+3]=255;pixels++;}}
+    const hairConfidence=result.confidenceMasks?.[1];
+    const confidence=hairConfidence&&hairConfidence.width===mask.width&&hairConfidence.height===mask.height?hairConfidence.getAsFloat32Array():null;
+    for(let i=0;i<labels.length;i++){
+      if(labels[i]===1)pixels++;
+      if(confidence){const c=confidence[i];if(c>.32){const t=Math.max(0,Math.min(1,(c-.32)/.54));rgba.data[i*4+3]=Math.round(255*t*t*(3-2*t));}}
+      else if(labels[i]===1)rgba.data[i*4+3]=255;
+    }
     mc.putImageData(rgba,0,0);pc.globalCompositeOperation="destination-in";pc.imageSmoothingEnabled=true;pc.drawImage(maskCanvas,0,0,w,h);pc.globalCompositeOperation="source-over";
    });
    s.close();seg.current=null;
@@ -91,7 +98,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
       if(visible!==lastTracked){lastTracked=visible;T(visible);}
       if(p&&visible){
        if(projection.current&&meshCanvas.current?.getContext("webgl")?.isContextLost()){projection.current.close();projection.current=null;setSpatial(false);}
-       const a=previous?{x:previous.x*.25+p.x*.75,y:previous.y*.25+p.y*.75,width:previous.width*.25+p.width*.75,height:previous.height*.25+p.height*.75,roll:p.roll,yaw:p.yaw,pitch:p.pitch}:p;
+       const a=previous?{x:previous.x*.25+p.x*.75,y:previous.y*.25+p.y*.75,width:previous.width*.25+p.width*.75,height:previous.height*.25+p.height*.75,roll:previous.roll+Math.atan2(Math.sin(p.roll-previous.roll),Math.cos(p.roll-previous.roll))*.6,yaw:previous.yaw*.4+p.yaw*.6,pitch:previous.pitch*.4+p.pitch*.6}:p;
        previous=a;
        if(showRef.current&&projection.current){projection.current.draw(a,vw,vh);}
        else if(showRef.current){
