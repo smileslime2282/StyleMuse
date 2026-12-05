@@ -1,6 +1,7 @@
  "use client";
 import {getLabels} from "./lib/locale";
 import InstallApp from "./components/InstallApp";
+import {compressPhoto,photoDataUrl} from "./lib/photo-client";
 import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useState } from "react";
 
@@ -44,6 +45,12 @@ export default function Home(){
  const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
+const [previewStyle,setPreviewStyle]=useState("");
+const [automaticPreview,setAutomaticPreview]=useState(true);
+const [alternative,setAlternative]=useState("Soft waves");
+const [split,setSplit]=useState(50);
+const [comparisonMode,setComparisonMode]=useState(false);
+const [localSaving,setLocalSaving]=useState(false);
 const [premium,setPremium]=useState(false);
 const [signedIn,setSignedIn]=useState<boolean|null>(null);
 const [consent,setConsent]=useState(false);
@@ -55,9 +62,9 @@ useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=l
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
 const [cloudSaving,setCloudSaving]=useState(false);
-async function saveCloud(){if(cloudSaving||!premium||!tryOnImage)return;setCloudSaving(true);setSaveNotice("");try{const img=new Image();await new Promise<void>((resolve,reject)=>{img.onload=()=>resolve();img.onerror=()=>reject(Error("Preview could not be read."));img.src=tryOnImage;});const canvas=document.createElement("canvas"),scale=Math.min(1,768/Math.max(img.width,img.height));canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);const ctx=canvas.getContext("2d");if(!ctx)throw Error("Preview could not be saved.");ctx.drawImage(img,0,0,canvas.width,canvas.height);const image=canvas.toDataURL("image/jpeg",0.7);const r=await authenticatedFetch("/api/looks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:String(result?.hairstyle||"My look").slice(0,120),image})});const d=await r.json();if(!r.ok)throw Error(d.error);setSaveNotice("Saved to your private account gallery.");}catch(e){setSaveNotice(e instanceof Error?e.message:"Could not save your look.");}finally{setCloudSaving(false);}}
+async function saveCloud(){if(cloudSaving||!premium||!tryOnImage||tryOnBusy||busy)return;setCloudSaving(true);setSaveNotice("");try{const image=await photoDataUrl(await compressPhoto(tryOnImage,768,0.78,450000));const r=await authenticatedFetch("/api/looks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:String(previewStyle||result?.hairstyle||"My look").slice(0,120),image})});const d=await r.json();if(!r.ok)throw Error(d.error);setSaveNotice("Saved to your private account gallery.");}catch(e){setSaveNotice(e instanceof Error?e.message:"Could not save your look.");}finally{setCloudSaving(false);}}
 useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
-function saveLook(){setComparison([]);if(savedLooks.some(l=>l.image===tryOnImage)){setSaveNotice("Already saved.");return;}if(savedLooks.length>=(premium?10:3)){setSaveNotice("Your collection is full. Remove a saved look before adding a new one.");return;}try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,premium?10:3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
+async function saveLook(){if(localSaving||busy||tryOnBusy||cloudSaving||localSaving||!tryOnImage)return;setComparison([]);setLocalSaving(true);setSaveNotice("");try{const image=await photoDataUrl(await compressPhoto(tryOnImage,768,0.75,220000));if(savedLooks.some(l=>l.image===image)){setSaveNotice("Already saved.");return;}if(savedLooks.length>=(premium?10:3)){setSaveNotice("Your collection is full. Remove a saved look before adding a new one.");return;}const next=[{name:previewStyle||result?.hairstyle||"My look",image},...savedLooks];localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full or the preview could not be read. Download your photo instead.");}finally{setLocalSaving(false);}}
 function removeLook(i:number){setComparison([]);try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
@@ -68,8 +75,8 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
  const t=translations[lang]||extraTranslations[lang]||translations.en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
- function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
- function clearPhoto(){if(busy||tryOnBusy||cloudSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function clearPhoto(){if(busy||tryOnBusy||cloudSaving||localSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
  function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
  
  const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
@@ -80,28 +87,9 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
   if(!photo){setError("Please upload a photo first.");return;}
   setBusy(true);setError("");setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
-    const compressed = await new Promise<File>((resolve,reject)=>{
-      const img = new Image();
-      const url = URL.createObjectURL(photo);
-      img.onload = ()=>{
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1,1400/Math.max(img.width,img.height));
-        canvas.width = Math.round(img.width*scale);
-        canvas.height = Math.round(img.height*scale);
-        const ctx = canvas.getContext("2d");
-        if(!ctx){URL.revokeObjectURL(url);reject(new Error("Image error"));return;}
-        ctx.drawImage(img,0,0,canvas.width,canvas.height);
-        canvas.toBlob(blob=>{
-          URL.revokeObjectURL(url);
-          if(!blob){reject(new Error("Image compression failed"));return;}
-          resolve(new File([blob],"stylemuse-photo.jpg",{type:"image/jpeg"}));
-        },"image/jpeg",0.78);
-      };
-      img.onerror = ()=>{URL.revokeObjectURL(url);reject(new Error("Could not read photo"));};
-      img.src=url;
-    });
+    const compressed = await compressPhoto(photo,1400,0.8,1800000);
     const fd=new FormData();
-    fd.append("photo",compressed);
+    fd.append("photo",compressed,"photo.jpg");
     fd.append("consent","yes");
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
@@ -109,7 +97,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
     setResult(data);
-    void tryOn(data.hairstyle);
+    if(automaticPreview)void tryOn(data.hairstyle);
   }catch(e:any){
     setError(e.message||t.error);
   }finally{
@@ -122,33 +110,10 @@ async function tryOn(hairstyleOverride?:string){
 
   setTryOnBusy(true);
   setTryOnError("");
-  setTryOnImage("");
+  setSaveNotice("");
 
   try{
-    const bitmap = await createImageBitmap(photo);
-    const canvas = document.createElement("canvas");
-
-    const scale = Math.min(
-      1,
-      1024 / Math.max(bitmap.width, bitmap.height)
-    );
-
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-
-    const ctx = canvas.getContext("2d");
-    if(!ctx) throw new Error("Cannot process photo.");
-
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    bitmap.close();
-
-    const compressed = await new Promise<Blob>((resolve,reject)=>{
-      canvas.toBlob(
-        blob=>blob?resolve(blob):reject(new Error("Photo compression failed.")),
-        "image/jpeg",
-        0.65
-      );
-    });
+    const compressed = await compressPhoto(photo,1024,0.78,1500000);
 
     const fd = new FormData();
     fd.append("photo",compressed,"photo.jpg");
@@ -173,6 +138,8 @@ async function tryOn(hairstyleOverride?:string){
     if(!data.image) throw new Error("No generated image returned.");
 
     setTryOnImage(data.image);
+    setPreviewStyle(hairstyle);
+    setSplit(50);
 
   }catch(e:any){
     setTryOnError(e.message||"Virtual Try-On failed.");
@@ -236,11 +203,12 @@ async function sendChat(e?:any){
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
-<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
+<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving||localSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving||localSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
     <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
-    <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+    <label className="consent"><input type="checkbox" checked={automaticPreview} disabled={busy||tryOnBusy} onChange={e=>setAutomaticPreview(e.target.checked)}/><span>{lang==="sr"?"Automatski napravi AI prikaz posle analize (troši jedan kredit za sliku).":lang==="de"?"KI-Vorschau nach der Analyse automatisch erstellen (verbraucht ein Bildkontingent).":"Automatically create a preview after analysis (uses one image credit)."}</span></label>
+    <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||localSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
  
@@ -257,7 +225,7 @@ async function sendChat(e?:any){
   {tryOnError&&<><p className="error" role="alert">{tryOnError}</p><a className="secondary full" href="/account">Check your remaining AI allowance</a></>}
 {tryOnImage&&(
   <>
-    <div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>{ui.original}</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>{ui.preview}</figcaption></figure></div>
+    <p className="previewStyle">{previewStyle}</p><div className="previewModes"><button type="button" className="secondary" aria-pressed={!comparisonMode} onClick={()=>setComparisonMode(false)}>{lang==="sr"?"Jedna pored druge":lang==="de"?"Nebeneinander":"Side by side"}</button><button type="button" className="secondary" aria-pressed={comparisonMode} onClick={()=>setComparisonMode(true)}>{lang==="sr"?"Klizač":lang==="de"?"Schieberegler":"Slider"}</button></div>{comparisonMode?<div className="previewSlider"><div className="previewStage"><img src={preview} alt="Original photo"/><img src={tryOnImage} alt="AI-generated hairstyle preview" style={{clipPath:"inset(0 "+(100-split)+"% 0 0)"}}/><span className="previewDivider" style={{left:split+"%"}} aria-hidden="true"/></div><label className="previewRange"><span>{ui.preview} / {ui.original}</span><input aria-label="Before and after comparison" type="range" min={0} max={100} value={split} onChange={e=>setSplit(Number(e.target.value))}/></label></div>:<div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>{ui.original}</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>{ui.preview}</figcaption></figure></div>}
     <a
       href={tryOnImage}
       download="StyleMuse-hairstyle.jpg"
@@ -266,11 +234,12 @@ async function sendChat(e?:any){
     >
       {ui.download} ↓
     </a>
-    <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>{ui.saveLocal} ♡</button>
-    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":ui.saveCloud}</button><a className="secondary full" href="/looks">{ui.gallery}</a></>}
+    <button className="primary full" type="button" disabled={localSaving||tryOnBusy||cloudSaving||busy} onClick={()=>void saveLook()} style={{marginTop:12}}>{localSaving?"Saving…":ui.saveLocal} ♡</button>
+    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving||localSaving||tryOnBusy||busy} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":ui.saveCloud}</button><a className="secondary full" href="/looks">{ui.gallery}</a></>}
     <p role="status">{saveNotice}</p>
   </>
 )}
+<div className="alternativeLook"><h4>{lang==="sr"?"Istraži još frizura":lang==="de"?"Weitere Frisuren ausprobieren":"Explore another hairstyle"}</h4><label className="field">{lang==="sr"?"Izaberi stil":lang==="de"?"Stil auswählen":"Choose a style"}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="privacy">{lang==="sr"?"Svaki novi prikaz troši jedan kredit. Uputstvo ispod odnosi se na originalnu preporuku.":lang==="de"?"Jede neue Vorschau verbraucht ein Bildkontingent. Die Anleitung unten gehört zur ursprünglichen Empfehlung.":"Each new preview uses one image credit. The guide below is for your original recommendation."}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving} onClick={()=>void tryOn(alternative)}>{lang==="sr"?"Generiši novi prikaz":lang==="de"?"Neue Vorschau erstellen":"Generate another preview"}</button></div>
 </div>
    <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
    <p className="disclaimer">{t.disclaimer}</p></section>}
