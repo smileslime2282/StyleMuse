@@ -7,6 +7,8 @@ export const metadata: Metadata = {
   description:
     "Discover hairstyles made for you. Upload your photo, get personalized AI hairstyle recommendations and preview your new look with StyleMuse.",
   applicationName: "StyleMuse",
+  alternates:{canonical:"https://getstylemuse.app"},
+  appleWebApp:{capable:true,statusBarStyle:"default",title:"StyleMuse"},
   keywords: [
     "AI hairstyle",
     "virtual hairstyle try on",
@@ -30,8 +32,8 @@ export const metadata: Metadata = {
       "Discover your next look with AI-powered hairstyle recommendations."
   },
   robots: {
-    index: true,
-    follow: true
+    index: process.env.VERCEL_ENV === "production",
+    follow: process.env.VERCEL_ENV === "production"
   }
 };
 
