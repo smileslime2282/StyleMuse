@@ -4,6 +4,7 @@ if(process.env.STYLEMUSE_TEST_MOCKS!=="1"||process.env.OPENAI_API_KEY!=="sk-test
 const real=globalThis.fetch.bind(globalThis);
 const free="00000000-0000-4000-8000-000000000001",premium="00000000-0000-4000-8000-000000000002";
 const accounts=new Map([["mock-free",{id:free,email:"free@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}],["mock-premium",{id:premium,email:"premium@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}]]);
+const privacyRequests=new Map();
 const customers=new Map([[premium,"cus_PremiumQA"]]),usage=new Map(),looks=new Map(),objects=new Map(),pending=new Map();
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const list=data=>({object:"list",data,has_more:false});
@@ -39,6 +40,12 @@ globalThis.fetch=async function(input,init){
    return json([...usage].filter(([k])=>k.startsWith(d.p_user+":")).map(([k,used])=>({feature:k.split(":")[1],used})));
   }
   if(path==="/rest/v1/sm_usage")return json([]);
+  if(path==="/rest/v1/sm_privacy_requests"){const row=privacyRequests.get(getId(u,"user_id"));return json(row?[row]:[]);}
+  if(path==="/rest/v1/rpc/sm_privacy_request"){const d=await body(),row=privacyRequests.get(d.p_user);
+   if(d.p_action==="request"&&(!row||row.status==="withdrawn"))privacyRequests.set(d.p_user,{status:"pending",requested_at:new Date().toISOString(),updated_at:new Date().toISOString()});
+   if(d.p_action==="withdraw"&&row?.status==="pending")privacyRequests.set(d.p_user,{...row,status:"withdrawn",updated_at:new Date().toISOString()});
+   return json(privacyRequests.has(d.p_user)?[privacyRequests.get(d.p_user)]:[]);
+  }
   if(path==="/rest/v1/sm_billing_customer"){
    if(method==="POST"){const d=await body();customers.set(d.user_id,d.customer_id);return new Response(null,{status:201})}
    const id=customers.get(getId(u,"user_id"));return json(id?[{customer_id:id}]:[]);
