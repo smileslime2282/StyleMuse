@@ -213,7 +213,7 @@ async function sendChat(e?:any){
 <label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving||localSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving||localSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
     <div className="fields"><div className="customBrief full"><div className="eyebrow">{pick("YOUR VISION","TVOJA IDEJA","DEINE IDEE")}</div><h3>{pick("Describe your dream hairstyle","Opiši frizuru koju želiš","Beschreibe deine Wunschfrisur")}</h3><label className="field">{pick("Desired hairstyle (optional)","Željena frizura (opciono)","Wunschfrisur (optional)")}<textarea rows={3} maxLength={400} value={desired} disabled={busy||tryOnBusy} onChange={e=>setDesired(e.target.value)} placeholder={pick("e.g. low taper fade, textured top, keep natural dark color","Npr. low taper fade, tekstura gore, prirodna tamna boja","z. B. Low Taper Fade, Struktur oben, natürliche dunkle Farbe")}/></label><div className="suggestionChips">{["Low taper fade","Textured crop","Curtain bangs","Soft layers","Curly bob"].map(style=><button type="button" className="secondary" key={style} disabled={busy||tryOnBusy} onClick={()=>setDesired(style)}>{style}</button>)}</div><label className="field">{pick("Tell us more about your current hair","Opiši kakva ti je sada kosa","Beschreibe dein aktuelles Haar")}<textarea rows={2} maxLength={400} value={hairDetails} disabled={busy||tryOnBusy} onChange={e=>setHairDetails(e.target.value)} placeholder={pick("e.g. thick, wavy, hard to style at the sides","Npr. gusta, talasasta, teško se sređuje sa strane","z. B. dick, wellig, an den Seiten schwer zu stylen")}/></label><p className="privacy">{pick("Leave the desired style blank for an AI recommendation. A complete plan with a preview uses one analysis and one image credit.","Ako želiš preporuku AI-ja, ostavi željenu frizuru praznu. Kompletan plan sa slikom troši jedan kredit za analizu i jedan za sliku.","Ohne Wunschfrisur erhältst du eine KI-Empfehlung. Plan mit Vorschau kostet eine Analyse und ein Bildkontingent.")}</p></div>{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
-    {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
+    {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create an account"}</a>}
     <label className="consent"><input type="checkbox" checked={automaticPreview} disabled={busy||tryOnBusy} onChange={e=>setAutomaticPreview(e.target.checked)}/><span>{lang==="sr"?"Automatski napravi AI prikaz posle analize (troši jedan kredit za sliku).":lang==="de"?"KI-Vorschau nach der Analyse automatisch erstellen (verbraucht ein Bildkontingent).":"Automatically create a preview after analysis (uses one image credit)."}</span></label>
     <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||localSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:desired.trim()?pick("Create my custom look ✦","Napravi moju frizuru ✦","Meinen Wunschlook erstellen ✦"):t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
@@ -254,27 +254,27 @@ async function sendChat(e?:any){
 
 <div style={{position:"fixed",right:18,bottom:18,zIndex:50,fontFamily:"inherit"}}>
   {chatOpen&&(
-    <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"#fff",color:"#292522",border:"1px solid #e8e0d8",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
-      <div style={{padding:"14px 16px",background:"#292522",color:"#fff",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+    <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"var(--panel)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
+      <div style={{padding:"14px 16px",background:"#22201b",color:"#e8c987",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <strong>StyleMuse AI Stylist</strong>
         <button type="button" aria-label="Close AI stylist" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
       </div>
       <div style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}>
         {chatMessages.length===0&&<p style={{fontSize:14}}>{lang==="sr"?"Ćao! Pitaj me za frizure i negu kose.":"Hi! Ask me about hairstyles and hair care."}</p>}
         {chatMessages.map((m,i)=>(
-          <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#292522":"#f4f0eb",color:m.role==="user"?"#fff":"#292522",fontSize:14,whiteSpace:"pre-wrap"}}>
+          <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#d9b66e":"var(--surface)",color:m.role==="user"?"#17130d":"var(--ink)",fontSize:14,whiteSpace:"pre-wrap"}}>
             {m.content}
           </div>
         ))}
         {chatBusy&&<small>{lang==="sr"?"AI razmišlja…":"Thinking…"}</small>}
       </div>
-      <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid #eee7e0"}}>
-        <input aria-label="Message to AI stylist" value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={lang==="sr"?"Napiši poruku…":"Ask your stylist…"} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid #ddd2c8",borderRadius:10,fontSize:14}}/>
-        <button type="submit" aria-label="Send message" disabled={chatBusy||!chatInput.trim()} style={{padding:"0 14px",border:0,borderRadius:10,background:"#292522",color:"#fff"}}>➤</button>
+      <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid var(--line)"}}>
+        <input aria-label="Message to AI stylist" value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={lang==="sr"?"Napiši poruku…":"Ask your stylist…"} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:14}}/>
+        <button type="submit" aria-label="Send message" disabled={chatBusy||!chatInput.trim()} style={{padding:"0 14px",border:0,borderRadius:10,background:"#d9b66e",color:"#17130d"}}>➤</button>
       </form>
     </section>
   )}
-  <button type="button" aria-expanded={chatOpen} onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#292522",color:"#fff",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
+  <button type="button" aria-expanded={chatOpen} onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#d9b66e",color:"#17130d",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
