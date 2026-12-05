@@ -19,6 +19,7 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  assert.deepEqual(await (await get("/api/account")).json(),{user:null});
  assert.equal((await get("/api/usage")).status,401);
  assert.equal((await get("/api/account/export")).status,401);
+ assert.equal((await get("/api/account/privacy")).status,401);
  assert.equal((await get("/api/looks")).status,401);
  const bad=await req("/api/account",{method:"POST",headers:{Origin:"https://invalid.example","Content-Type":"application/json"},body:JSON.stringify({action:"login",email:"free@example.invalid",password:"test-password"})});assert.equal(bad.status,403);
  const signup=await post("/api/account",{action:"signup",email:"new@example.invalid",password:"test-password"});assert.equal(signup.status,200);assert.equal((await signup.json()).confirmation,true);
@@ -30,6 +31,10 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  const image=await photoRequest("/api/try-on",freeCookie);assert.equal(image.status,200,await image.clone().text());assert.match((await image.json()).image,/^data:image\/jpeg;base64,/);
  assert.equal((await photoRequest("/api/try-on",freeCookie)).status,429);
  const chat=await post("/api/chat",{messages:[{role:"user",content:"How should I style my hair?"}],language:"en"},freeCookie);assert.equal(chat.status,200,await chat.clone().text());
+ assert.equal((await post("/api/account/privacy",{action:"request",confirm:false},freeCookie)).status,400);
+ const requested=await post("/api/account/privacy",{action:"request",confirm:true},freeCookie);assert.equal(requested.status,200);assert.equal((await requested.json()).request.status,"pending");
+ assert.equal((await (await get("/api/account/privacy",freeCookie)).json()).request.status,"pending");
+ const withdrawn=await post("/api/account/privacy",{action:"withdraw",confirm:true},freeCookie);assert.equal(withdrawn.status,200);assert.equal((await withdrawn.json()).request.status,"withdrawn");
  const exported=await get("/api/account/export",freeCookie);assert.equal(exported.status,200);assert.equal((await exported.json()).account.email,"free@example.invalid");
  const summary=await (await get("/api/usage",freeCookie)).json();assert.equal(summary.premium,false);assert.equal(summary.usage.find(x=>x.feature==="image").remaining,0);
  assert.equal((await post("/api/looks",{name:"Free look",image:"data:image/jpeg;base64,/9j/2Q=="},freeCookie)).status,403);
