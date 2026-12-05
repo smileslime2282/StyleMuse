@@ -33,7 +33,7 @@
 3. Vercel: https://vercel.com/pricing . Hobby is non-commercial; approve eligible commercial hosting and a budget before selling. Use consolidated commits to conserve deployment quota.
 4. Stripe: keep Sandbox until the owner approves actual billing. Verify product eligibility, legal merchant identity and jurisdiction, tax treatment, and correct tax-inclusive live price. The source includes a guarded live Managed Payments path, not a verified live integration.
 5. Confirm final legal identity, contact details, privacy policy, terms, cancellation/refund policy and any applicable registrations. Do not invent identity or address.
-6. Review provider API billing and set budget alerts. Proposed EUR 7.99/month; 5/1/10 free monthly analysis/image/chat allowances, 30/8/100 Premium; global daily 100/20/200. These are count limits, not fixed monetary guarantees. Verify actual model usage costs (https://developers.openai.com/api/docs/pricing) and margins before accepting customers.
+6. Review provider API billing and set budget alerts. Proposed EUR 2/month Starter (1 analysis, 1 image, 3 chat messages) and EUR 7.99/month Premium (30/8/100); no AI credits without a plan; global daily 100/20/200. These are count limits, not fixed monetary guarantees. Verify actual model usage costs (https://developers.openai.com/api/docs/pricing) and margins before accepting customers.
 7. Stage exact production build, verify production environment and account/email routes; publish getstylemuse.app only after release gates pass. Do not enable live billing without explicit owner approval.
 
 ## Privacy request operator workflow (not automated deletion)
@@ -44,3 +44,9 @@
 - Document the disposition securely and communicate the outcome. A request submission alone does not erase the account. Establish processing deadlines and contacts under the applicable law.
 
 The main production domain remains unchanged; the old public deployment does not inherit the new server-side quota protection. Do not represent a successful build, mock test or smoke test as evidence of actual email delivery, a real payment, or real-world hairstyle accuracy. Never commit credentials or expose tokens in logs.
+
+## 5 December — latest verification and launch preparation
+- Commit `7a74db4d290d506c33ef18d3aa04aeb5211d31f3`: GitHub Actions run 47570447395 passed; Vercel deployment dpl_HbdhzyzZ7121Qmqo4t1oRbbP5d3D is READY. Hosted `/api/health` returned true for all nine provider checks and false for live billing. These health checks are not a full real-user payment or email delivery test.
+- Supabase security advisor: server-only tables have RLS enabled without public policies intentionally. Leaked-password protection is disabled; review Supabase plan availability before activating. Do not grant public access to these tables.
+- Latest source adds visible credits before AI requests, blocks unpaid and exhausted accounts in the studio, refreshes remaining credits after requests, and handles expired email-link errors. Verify the new exact commit in CI before release.
+- SMTP provider, legal merchant identity, commercial hosting approval, and actual payment and physical-device tests remain launch gates. No live charges or production promotion are authorized by a successful build alone.

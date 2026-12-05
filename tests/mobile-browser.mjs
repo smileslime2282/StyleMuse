@@ -37,7 +37,7 @@ try{
  await page.getByRole("button",{name:"Sign in",exact:true}).click();const login=await loginResponse;assert.equal(login.status(),200,await login.text());
  assert.ok((await ctx.cookies()).some(c=>c.name==="sm_session"&&c.secure&&c.httpOnly),"Secure session cookie must be set");
  await page.getByText("Premium — sandbox subscription verified").waitFor();
- await page.getByRole("link",{name:"Open my hair studio"}).click();
+ await page.getByRole("link",{name:"Open my hair studio"}).click();await page.getByRole("region",{name:"Your AI credits"}).getByText("Premium",{exact:true}).waitFor();
  const analysis=page.locator("#scanner .fields > button.primary");
  await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
  assert.equal(await analysis.isEnabled(),false,"Consent required");
@@ -71,6 +71,7 @@ try{
  await page.goto(base+"/pricing");await page.getByRole("button",{name:"Test Premium checkout"}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Pricing horizontal overflow");
  for(const [locale,button] of [["ja","Premium決済をテスト"],["es","Probar pago Premium"],["ar","اختبار دفع Premium"]]){await page.evaluate(l=>localStorage.setItem("sm-language",l),locale);await page.reload();await page.getByRole("button",{name:button,exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,locale+" pricing overflow");}
+ const freeCtx=await browser.newContext({...devices["Pixel 7"],locale:"en-US",ignoreHTTPSErrors:true});const freePage=await freeCtx.newPage();await freePage.goto(base+"/account");await freePage.locator('input[type=email]').fill("free@example.invalid");await freePage.locator('input[type=password]').fill("test-password");await freePage.getByRole("button",{name:"Sign in",exact:true}).click();await freePage.getByText("No active plan",{exact:true}).waitFor();await freePage.goto(base+"/#scanner");await freePage.getByText("Choose a plan to use AI.",{exact:true}).first().waitFor();await freePage.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});await freePage.locator(".consent input").first().check();assert.equal(await freePage.locator("#scanner .fields > button.primary").isEnabled(),false,"No-plan user cannot start analysis");assert.equal(await freePage.locator(".consent input").nth(1).isEnabled(),false,"No-plan user cannot request automatic image");await freeCtx.close();
  assert.deepEqual(errors,[]);
  console.log("PASS Android mobile browser: sign in, upload, consent, automatic preview, local and cloud gallery, chat, locale persistence, RTL, pricing, layout");
  await ctx.close();
