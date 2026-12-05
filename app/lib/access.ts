@@ -85,7 +85,7 @@ export async function checkoutLease(userId:string,origin:string){
  return {id:a.attempt_id as string,origin:a.origin as string,expires:Math.floor(Date.parse(a.expires_at)/1000)};
 }
 export async function isPremium(userId:string){return (await subscriptions(userId)).some((s:any)=>s.status==="active");}
-export const limits={analysis:[5,30,100],image:[1,8,20],chat:[10,100,200]} as const;
+export const limits={analysis:[1,30,100],image:[1,8,20],chat:[3,100,200]} as const;
 export async function reserve(req:NextRequest,feature:keyof typeof limits):Promise<NextResponse|null>{
  try{
  if(!trustedOrigin(req))return error("Invalid request origin.",403);
