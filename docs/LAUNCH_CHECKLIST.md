@@ -1,29 +1,46 @@
-# StyleMuse beta release checklist
+# StyleMuse release record — 5 December 2026
 
-## Implemented in premium-checkout
-- Verified email accounts, server-side secure cookies, renewal, sign-out and password recovery UI.
-- Free/Premium monthly allowances and global daily AI limits, checked atomically before provider calls.
-- AI photo analysis, automatic image preview, styling instructions, chat, local and private cloud look galleries.
-- Sandbox Stripe customer mapping, serialized checkout creation, provider-verified subscription status, and hosted billing portal.
-- Responsive layout, common controls in 15 languages, complete pricing copy in English, German and Serbian, privacy information, robots and sitemap.
-- Isolated integration tests with mock providers in GitHub Actions. No production credentials are used by CI.
+## Tested baseline
+- Vercel actual-service smoke: deployment dpl_DRyNCfnWr6bad3XgmENgYwBjVMnY, commit edaa0359b3d7d2cb3452d34ecdadfa9c6b8a5946, READY. Verified actual Supabase login, actual AI analysis and image generation using an original synthetic illustration, real quota enforcement, Stripe sandbox hosted Checkout session creation and reuse, separate API sandbox subscription and Premium entitlement, private gallery upload/read/delete, anonymous denial, export, billing portal, and cleanup.
+- GitHub Actions run 47450835007: HTTPS mobile Chromium (Pixel 7 emulation) and mocked API checks passed. Run 47451648614 also passed after compressed photo storage and before/after slider were added.
+- Database RLS verified; anonymous and authenticated roles have no direct access to private usage, billing, looks, or erasure requests. Service role is server-only.
+- Draft release PR: https://github.com/smileslime2282/StyleMuse/pull/1
+- Last verified hosted mobile baseline: https://stylemuse-public-mvp-fixed-lve5w3ung-stylemuse.vercel.app
+- Stable preview: https://stylemuse-public-mvp-fixed-git-premium-checkout-stylemuse.vercel.app
+
+## Latest source additions
+- More reliable cross-browser photo compression; smaller local gallery storage.
+- Optional automatic try-on; alternate style selection and before/after slider; additional images consume credits.
+- Pricing copy in all 15 supported languages, with localized test and live billing disclosures. Some secondary interface and legal text still need translation and native-speaker review.
+- Clear browser looks, remove all cloud looks, and verified account deletion request/withdrawal controls. Request status is not completed erasure.
+- A separate explicit preview-only actual Auth confirmation/password-recovery test script is ready. It generates isolated test tokens and does not send emails. It has not yet run because Vercel returned daily deployment limit HTTP 402 (100/day Hobby); do not circumvent the limit or change plan automatically.
+- New GitHub commits may be ahead of the hosted preview until the deployment limit resets. Check the exact latest commit and new CI results before deployment.
 
 ## Release verification
-- [ ] Latest commit passes Vercel preview build and GitHub mock integration workflow.
-- [ ] Preview health endpoint confirms all provider integrations available.
-- [ ] Configure exact authorized Supabase redirect URLs for preview and production, including /account and /account/reset.
-- [ ] Verify email confirmation, password recovery and sign-out using a real test email. Configure a production SMTP service before onboarding external customers.
-- [ ] Test one real analysis and image preview on an authorized photo using existing AI credits; verify visual quality and response times on Android and iOS.
-- [ ] Complete Stripe-hosted test checkout with Stripe test payment details. Verify Premium status, quota, private gallery, cancellation, failed payment behavior, and no duplicate subscriptions.
-- [ ] Verify gallery isolation with two distinct test accounts. Review data retention, deletion and account export/deletion processes.
-- [ ] Review remaining translations and accessibility on physical mobile devices.
+- [ ] Latest exact commit passes GitHub Actions and Vercel preview build.
+- [x] Actual provider integration smoke on tested baseline.
+- [x] Mobile browser test with isolated mock providers on tested baseline.
+- [ ] Actual Auth token confirmation/recovery smoke: explicitly run on preview only, with `STYLEMUSE_AUTH_SMOKE=1`; never add it to the normal build command.
+- [ ] Configure production email delivery and exact redirect URLs.
+- [ ] Real hosted Checkout payment completion using official Stripe test details; test cancellation and failed-payment behavior. Existing smoke tested Checkout session creation and a separate API-created sandbox subscription, not hosted payment completion.
+- [ ] Verify on physical Android and iOS, including real portrait quality, visual comparison alignment and speed.
+- [ ] Review remaining translations and accessibility.
+- [ ] Establish owner-operated deletion request review and support process; confirm data retention, storage removal and billing record requirements before erasure.
 
-## Before commercial launch
-- [ ] Confirm legal business identity, jurisdiction, merchant eligibility and tax treatment; obtain approved privacy policy, terms, cancellation/refund policy and contact details.
-- [ ] Confirm commercial hosting plan and operating budget. Check API costs against actual usage and proposed EUR 7.99 price; set provider budget alerts.
-- [ ] Configure Stripe live account only after explicit owner authorization and successful sandbox testing. Use approved tax/Managed Payments setup as applicable; do not copy test keys into production.
-- [ ] Implement and verify production entitlement and billing lifecycle (live keys are intentionally disabled by current code).
-- [ ] Review dependency security, operational monitoring, backup/recovery, abuse prevention and customer support.
-- [ ] Stage production release, test the exact production build, then publish to getstylemuse.app only after release checks pass.
+## Owner setup, after free deployment limit resets
+1. Auth URL configuration: https://supabase.com/dashboard/project/tioftqpyevxiayhggdso/auth/url-configuration . Site URL should be https://getstylemuse.app once the public production account pages are ready. Add exact authorized URLs for https://getstylemuse.app/account, https://getstylemuse.app/account/reset, https://www.getstylemuse.app/account, https://www.getstylemuse.app/account/reset, and the stable preview's /account and /account/reset paths. Do not allow arbitrary external redirect hosts.
+2. SMTP: https://supabase.com/docs/guides/auth/auth-smtp . Default Supabase mail is restricted to project team members, so public onboarding requires a verified sender and custom SMTP provider. Keep secrets in provider dashboard, not chat or GitHub. Test both email confirmation and recovery end-to-end.
+3. Vercel: https://vercel.com/pricing . Hobby is non-commercial; approve eligible commercial hosting and a budget before selling. Use consolidated commits to conserve deployment quota.
+4. Stripe: keep Sandbox until the owner approves actual billing. Verify product eligibility, legal merchant identity and jurisdiction, tax treatment, and correct tax-inclusive live price. The source includes a guarded live Managed Payments path, not a verified live integration.
+5. Confirm final legal identity, contact details, privacy policy, terms, cancellation/refund policy and any applicable registrations. Do not invent identity or address.
+6. Review provider API billing and set budget alerts. Proposed EUR 7.99/month; 5/1/10 free monthly analysis/image/chat allowances, 30/8/100 Premium; global daily 100/20/200. These are count limits, not fixed monetary guarantees. Verify actual model usage costs (https://developers.openai.com/api/docs/pricing) and margins before accepting customers.
+7. Stage exact production build, verify production environment and account/email routes; publish getstylemuse.app only after release gates pass. Do not enable live billing without explicit owner approval.
 
-Do not treat a successful build, mock test, or health probe as proof that a real payment, email or AI generation has completed. Never commit credentials or include them in logs. The public main deployment has not been changed by this beta branch.
+## Privacy request operator workflow (not automated deletion)
+- Read pending `public.sm_privacy_requests` rows in the Supabase dashboard; requests are environment-specific and may be withdrawn while pending.
+- Verify request ownership, move to reviewing only after review begins, contact the user through the approved support process, and check both preview and production data because auth identity is shared.
+- Check active subscriptions and open checkout sessions; ensure cancellation and legally required records are handled appropriately before account deletion. Do not charge or refund without authorization.
+- Delete all applicable private images via Storage API before deleting the auth account. Never delete storage object rows directly. Revoke sessions and verify data is removed; review lawful retention of payment records and usage data. Browser-only data must be cleared on the device.
+- Document the disposition securely and communicate the outcome. A request submission alone does not erase the account. Establish processing deadlines and contacts under the applicable law.
+
+The main production domain remains unchanged; the old public deployment does not inherit the new server-side quota protection. Do not represent a successful build, mock test or smoke test as evidence of actual email delivery, a real payment, or real-world hairstyle accuracy. Never commit credentials or expose tokens in logs.
