@@ -42,25 +42,29 @@ try{
  const login=await checked(await post("/api/account",{action:"login",email,password}),"Real login");cookie=getCookie(login);assert.ok(cookie.includes("sm_session="));assert.ok(login.headers.getSetCookie().every(x=>x.includes("HttpOnly")&&x.includes("Secure")));
  const account=await (await checked(await app("/api/account"),"Read account")).json();assert.equal(account.user.id,userId);
  log("PASS actual verified Supabase account and secure application login");
- const init=await (await checked(await app("/api/usage"),"Read allowance")).json();assert.equal(init.premium,false);assert.equal(init.usage.find(x=>x.feature==="image").remaining,1);
+ const init=await (await checked(await app("/api/usage"),"Read allowance")).json();assert.equal(init.premium,false);assert.equal(init.plan,"none");assert.equal(init.usage.find(x=>x.feature==="image").remaining,0);
  // Original, non-identifying synthetic illustration, not a real person's photograph.
  const sharp=(await import("sharp")).default;
  const svg='<svg xmlns="http://www.w3.org/2000/svg" width="640" height="800"><rect width="640" height="800" fill="#eee7e2"/><path d="M92 543Q52 230 158 115Q320 -20 470 115Q570 218 550 557L479 601L158 601Z" fill="#382922"/><path d="M90 800Q104 656 267 620L267 540H373V620Q536 656 550 800" fill="#a16f81"/><ellipse cx="320" cy="362" rx="157" ry="210" fill="#e1ae94"/><path d="M154 290Q158 108 319 109Q495 109 486 307Q397 211 289 174Q235 267 154 290Z" fill="#382922"/><path d="M223 340Q248 325 274 340M366 340Q392 325 417 340" stroke="#382922" stroke-width="8" fill="none" stroke-linecap="round"/><ellipse cx="251" cy="365" rx="10" ry="13" fill="#372b29"/><ellipse cx="389" cy="365" rx="10" ry="13" fill="#372b29"/><path d="M320 371L306 426Q320 436 335 427" stroke="#b57f69" stroke-width="5" fill="none"/><path d="M276 474Q320 500 364 474" stroke="#ad6869" stroke-width="8" fill="none" stroke-linecap="round"/></svg>';
  const photo=await sharp(Buffer.from(svg)).jpeg({quality:82}).toBuffer();
  const fd=(style)=>{const f=new FormData();f.set("photo",new Blob([photo],{type:"image/jpeg"}),"synthetic.jpg");f.set("consent","yes");f.set("language","en");f.set("profile",JSON.stringify({texture:"Wavy",density:"Medium",face:"Not sure",length:"Long",time:"10 minutes",vibe:"Natural and effortless"}));if(style)f.set("hairstyle",style);return f;};
- const analysis=await (await checked(await app("/api/analyze",{method:"POST",body:fd()}),"Real AI analysis")).json();assert.equal(typeof analysis.hairstyle,"string");assert.ok(analysis.hairstyle.length>0);log("PASS actual AI analysis of synthetic illustration");
- const preview=await (await checked(await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)}),"Real AI preview")).json();assert.match(preview.image,/^data:image\/jpeg;base64,/);const imageBytes=Buffer.from(preview.image.split(",")[1],"base64");assert.ok(imageBytes.length>1000);log("PASS actual AI image generation");
- assert.equal((await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)})).status,429);log("PASS real database quota enforcement without second image charge");
- const checkout=await checked(await app("/api/checkout",{method:"POST"}),"Sandbox Checkout",[303]);assert.match(checkout.headers.get("location"),/^https:\/\/checkout.stripe.com\//);
- const repeat=await checked(await app("/api/checkout",{method:"POST"}),"Repeated Sandbox Checkout",[303]);assert.equal(repeat.headers.get("location"),checkout.headers.get("location"));
+ assert.equal((await app("/api/analyze",{method:"POST",body:fd()})).status,402);
+ const checkout=await checked(await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})}),"Sandbox Checkout",[303]);assert.match(checkout.headers.get("location"),/^https:\/\/checkout.stripe.com\//);
+ const repeat=await checked(await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})}),"Repeated Sandbox Checkout",[303]);assert.equal(repeat.headers.get("location"),checkout.headers.get("location"));
  const map=await (await checked(await fetch(sb+"/rest/v1/sm_billing_customer?"+new URLSearchParams({environment:"eq.preview",user_id:"eq."+userId,select:"customer_id"}),{headers:authHeaders}),"Read isolated billing mapping")).json();
  customer=map[0].customer_id;assert.match(customer,/^cus_/);
  const open=await stripe("checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"10"}));assert.equal(open.data.length,1);session=open.data[0].id;assert.equal(open.data[0].livemode,false);log("PASS actual Stripe Sandbox hosted checkout and duplicate protection");
  await stripe("checkout/sessions/"+session+"/expire","POST");session="";
  // A separate Stripe API test subscription exercises entitlement without making a real charge.
+ const starterPrice=process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf";
  const payment=await stripe("payment_methods/pm_card_visa/attach","POST",{customer});
- const sub=await stripe("subscriptions","POST",{customer,"items[0][price]":price,default_payment_method:payment.id,payment_behavior:"error_if_incomplete","metadata[stylemuse_user_id]":userId});
+ const sub=await stripe("subscriptions","POST",{customer,"items[0][price]":starterPrice,default_payment_method:payment.id,payment_behavior:"error_if_incomplete","metadata[stylemuse_user_id]":userId});
  subscription=sub.id;assert.equal(sub.livemode,false);assert.equal(sub.status,"active");
+ const starter=await (await checked(await app("/api/usage"),"Verified Starter allowance")).json();assert.equal(starter.plan,"starter");assert.equal(starter.premium,false);assert.deepEqual(starter.usage.map(x=>x.limit),[1,1,3]);
+ const analysis=await (await checked(await app("/api/analyze",{method:"POST",body:fd()}),"Real AI analysis")).json();assert.equal(typeof analysis.hairstyle,"string");assert.ok(analysis.hairstyle.length>0);log("PASS actual AI analysis of synthetic illustration");
+ const preview=await (await checked(await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)}),"Real AI preview")).json();assert.match(preview.image,/^data:image\/jpeg;base64,/);const imageBytes=Buffer.from(preview.image.split(",")[1],"base64");assert.ok(imageBytes.length>1000);log("PASS actual AI image generation");
+ assert.equal((await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)})).status,429);log("PASS real database quota enforcement without second image charge");
+ const changed=await stripe("subscriptions/"+subscription,"POST",{"items[0][id]":sub.items.data[0].id,"items[0][price]":price,proration_behavior:"none"});assert.equal(changed.status,"active");
  const premium=await (await checked(await app("/api/usage"),"Verified Premium allowance")).json();assert.equal(premium.premium,true);assert.equal(premium.usage.find(x=>x.feature==="image").limit,8);
  log("PASS actual sandbox subscription and Premium entitlement");
  const jpeg=await sharp(imageBytes).resize({width:600,height:600,fit:"inside",withoutEnlargement:true}).jpeg({quality:70}).toBuffer();
