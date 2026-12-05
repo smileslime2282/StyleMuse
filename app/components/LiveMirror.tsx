@@ -1,350 +1,111 @@
-
 "use client";
+import {useEffect,useRef,useState} from "react";
+import type {FaceLandmarker,ImageSegmenter,NormalizedLandmark} from "@mediapipe/tasks-vision";
 
-import { useEffect, useRef, useState } from "react";
+type Point={x:number;y:number};
+function anchor(points:NormalizedLandmark[],w:number,h:number){
+ const a=points[33],b=points[263],nose=points[1],chin=points[152],forehead=points[10];
+ if(!a||!b||!nose||!chin||!forehead)return null;
+ const x=(a.x+b.x)*w/2,y=(a.y+b.y)*h/2,dx=(b.x-a.x)*w,dy=(b.y-a.y)*h;
+ const width=Math.hypot(dx,dy),height=Math.hypot((chin.x-forehead.x)*w,(chin.y-forehead.y)*h);
+ if(width<12||height<20)return null;
+ return {x,y,width,height,roll:Math.atan2(dy,dx),yaw:Math.max(-1,Math.min(1,((nose.x*w-x)*dx+(nose.y*h-y)*dy)/(width*width)*2))};
+}
+type Anchor=NonNullable<ReturnType<typeof anchor>>;
+const WASM="https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm";
+const FACE="https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task";
+const HAIR="https://storage.googleapis.com/mediapipe-models/image_segmenter/hair_segmenter/float32/latest/hair_segmenter.tflite";
 
-type Hairstyle = "waves" | "bob" | "curls";
-
-export default function LiveMirror() {
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const landmarkerRef = useRef<any>(null);
-  const frameRef = useRef<number | null>(null);
-
-  const [active, setActive] = useState(false);
-  const [loading, setLoading] = useState(false);
-  const [style, setStyle] = useState<Hairstyle>("waves");
-  const [error, setError] = useState("");
-
-  function drawHair(
-    ctx: CanvasRenderingContext2D,
-    landmarks: any[],
-    width: number,
-    height: number
-  ) {
-    const top = landmarks[10];
-    const left = landmarks[127];
-    const right = landmarks[356];
-    const chin = landmarks[152];
-
-    if (!top || !left || !right || !chin) return;
-
-    const x = (left.x + right.x) * width / 2;
-    const y = top.y * height;
-    const faceWidth = Math.abs(right.x - left.x) * width;
-    const faceHeight = Math.abs(chin.y - top.y) * height;
-
-    const headWidth = faceWidth * 1.55;
-    const headHeight = faceHeight * 1.35;
-
-    ctx.save();
-    ctx.fillStyle = "#30201d";
-    ctx.strokeStyle = "#1c1110";
-    ctx.lineWidth = 3;
-
-    ctx.beginPath();
-
-    if (style === "bob") {
-      ctx.ellipse(
-        x,
-        y + headHeight * 0.63,
-        headWidth * 0.55,
-        headHeight * 0.72,
-        0,
-        Math.PI,
-        Math.PI * 2
-      );
-      ctx.lineTo(x + headWidth * 0.55, y + headHeight * 1.65);
-      ctx.quadraticCurveTo(
-        x,
-        y + headHeight * 1.85,
-        x - headWidth * 0.55,
-        y + headHeight * 1.65
-      );
-    } else {
-      ctx.ellipse(
-        x,
-        y + headHeight * 0.65,
-        headWidth * 0.62,
-        headHeight * 0.78,
-        0,
-        Math.PI,
-        Math.PI * 2
-      );
-      ctx.lineTo(
-        x + headWidth * 0.62,
-        y + headHeight * (style === "curls" ? 2.1 : 2.3)
-      );
-
-      if (style === "curls") {
-        for (let i = 0; i < 12; i++) {
-          const side = i < 6 ? 1 : -1;
-          const offset = (i % 6) / 6;
-          const px = x + side * headWidth * (0.5 + offset * 0.12);
-          const py = y + headHeight * (0.9 + offset * 1.1);
-          ctx.quadraticCurveTo(
-            px + side * 18,
-            py + 12,
-            px,
-            py + 30
-          );
-        }
-      }
-
-      ctx.lineTo(x - headWidth * 0.62, y + headHeight * 2.3);
-    }
-
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-
-    // Hairline and top volume
-    ctx.beginPath();
-    ctx.ellipse(
-      x,
-      y + headHeight * 0.52,
-      headWidth * 0.53,
-      headHeight * 0.42,
-      0,
-      Math.PI,
-      Math.PI * 2
-    );
-    ctx.fillStyle = "#402824";
-    ctx.fill();
-
-    if (style === "waves") {
-      ctx.strokeStyle = "#765047";
-      ctx.lineWidth = 4;
-
-      for (let i = -2; i <= 2; i++) {
-        ctx.beginPath();
-        ctx.moveTo(x + i * headWidth * 0.13, y + headHeight * 0.3);
-        ctx.bezierCurveTo(
-          x + i * headWidth * 0.2,
-          y + headHeight,
-          x + i * headWidth * 0.1,
-          y + headHeight * 1.5,
-          x + i * headWidth * 0.22,
-          y + headHeight * 2.1
-        );
-        ctx.stroke();
-      }
-    }
-
-    ctx.restore();
-  }
-
-  async function startCamera() {
-    let trackingStep = "pokretanje kamere";
-    setError("");
-    setLoading(true);
-
-    try {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-
-      if (!video || !canvas) {
-        throw new Error("Camera elements are not ready.");
-      }
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: "user",
-          width: { ideal: 1280 },
-          height: { ideal: 720 }
-        },
-        audio: false
-      });
-
-      streamRef.current = stream;
-      video.srcObject = stream;
-      await video.play();
-
-            // Keep the camera preview running even if face tracking cannot load.
-      setActive(true);
-      setLoading(false);
-trackingStep = "učitavanje MediaPipe";
-      try {
-       trackingStep = "učitavanje MediaPipe biblioteke";
-        const vision = await import("@mediapipe/tasks-vision");
-      trackingStep = "učitavanje WASM fajlova";
-        const fileset = await vision.FilesetResolver.forVisionTasks(
-          "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.35/wasm"
-        );
-
-        let landmarker;
-        try {
-          landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-              delegate: "GPU"
-            },
-            runningMode: "VIDEO",
-            numFaces: 1
-          });
-        } catch {
-          landmarker = await vision.FaceLandmarker.createFromOptions(fileset, {
-            baseOptions: {
-              modelAssetPath: "https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task",
-              delegate: "CPU"
-            },
-            runningMode: "VIDEO",
-            numFaces: 1
-          });
-        }
-
-        landmarkerRef.current = landmarker;
-        const ctx = canvas.getContext("2d");
-        if (!ctx) throw new Error("Canvas is not supported.");
-
-        const render = () => {
-          if (!video || !canvas || !landmarkerRef.current) return;
-          if (video.readyState >= 2) {
-            const width = video.videoWidth;
-            const height = video.videoHeight;
-            if (canvas.width !== width || canvas.height !== height) {
-              canvas.width = width;
-              canvas.height = height;
-            }
-            ctx.clearRect(0, 0, width, height);
-            const result = landmarkerRef.current.detectForVideo(video, performance.now());
-            if (result.faceLandmarks?.length) {
-              drawHair(ctx, result.faceLandmarks[0], width, height);
-            }
-          }
-          frameRef.current = requestAnimationFrame(render);
-        };
-        render();
-     } catch (trackingError: any) {
-      setError("Greška praćenja u koraku: " + trackingStep);  
-        const details =
-    trackingError instanceof Error
-      ? trackingError.message
-      : trackingError instanceof Event
-        ? `${trackingError.type} event`
-        : String(trackingError);
-
-  setError("Greška u koraku: " + trackingStep + " — " + details);
-      }
-    } catch (err: any) {
-      streamRef.current?.getTracks().forEach(track => track.stop());
-      streamRef.current = null;
-      setActive(false);
-      setLoading(false);
-      setError(
-        err?.message || "Camera could not be started. Check camera permission."
-      );
-    }
-  }
-
-  function stopCamera() {
-    if (frameRef.current !== null) {
-      cancelAnimationFrame(frameRef.current);
-      frameRef.current = null;
-    }
-
-    landmarkerRef.current?.close?.();
-    landmarkerRef.current = null;
-
-    streamRef.current?.getTracks().forEach(track => track.stop());
-    streamRef.current = null;
-
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
-
-    const ctx = canvasRef.current?.getContext("2d");
-    if (ctx && canvasRef.current) {
-      ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
-    }
-
-    setActive(false);
-  }
-
-  useEffect(() => {
-    return () => {
-      if (frameRef.current !== null) {
-        cancelAnimationFrame(frameRef.current);
-      }
-      landmarkerRef.current?.close?.();
-      streamRef.current?.getTracks().forEach(track => track.stop());
-    };
-  }, []);
-
-  return (
-    <section className="my-8 rounded-2xl border border-gray-200 p-4">
-      <h2 className="mb-2 text-2xl font-bold">StyleMuse Live Mirror</h2>
-      <p className="mb-4 text-sm text-gray-500">
-        See an illustrative hairstyle overlay that follows your face.
-      </p>
-
-      <div className="relative mx-auto aspect-[3/4] w-full max-w-md overflow-hidden rounded-2xl bg-black">
-        <video
-          ref={videoRef}
-          autoPlay
-          muted
-          playsInline
-          className="absolute inset-0 h-full w-full  object-cover"
-        />
-        <canvas
-          ref={canvasRef}
-          className="absolute inset-0 h-full w-full  object-cover"
-        />
-
-        {!active && !loading && (
-          <div className="absolute inset-0 flex items-center justify-center text-white">
-            Camera preview
-          </div>
-        )}
-      </div>
-
-      <div className="my-4 flex flex-wrap gap-2">
-        <button
-          onClick={() => setStyle("waves")}
-          className={`rounded-full px-4 py-2 ${style === "waves" ? "bg-black text-white" : "bg-gray-100 text-black"}`}
-        >
-          Long waves
-        </button>
-        <button
-          onClick={() => setStyle("bob")}
-          className={`rounded-full px-4 py-2 ${style === "bob" ? "bg-black text-white" : "bg-gray-100 text-black"}`}
-        >
-          Bob
-        </button>
-        <button
-          onClick={() => setStyle("curls")}
-          className={`rounded-full px-4 py-2 ${style === "curls" ? "bg-black text-white" : "bg-gray-100 text-black"}`}
-        >
-          Curls
-        </button>
-      </div>
-
-      {!active ? (
-        <button
-          onClick={startCamera}
-          disabled={loading}
-          className="w-full rounded-xl bg-black px-5 py-3 font-semibold text-white disabled:opacity-50"
-        >
-          {loading ? "Starting camera..." : "Start Live Mirror"}
-        </button>
-      ) : (
-        <button
-          onClick={stopCamera}
-          className="w-full rounded-xl bg-red-600 px-5 py-3 font-semibold text-white"
-        >
-          Stop camera
-        </button>
-      )}
-
-      {error && (
-        <p className="mt-3 text-sm text-red-600">{error}</p>
-      )}
-
-      <p className="mt-3 text-xs text-gray-500">
-        This is an illustrative 2D overlay, not a photorealistic hairstyle simulation.
-        Camera access requires your permission.
-      </p>
-    </section>
-  );
+export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}){
+ const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null);
+ const stream=useRef<MediaStream|null>(null),face=useRef<FaceLandmarker|null>(null),seg=useRef<ImageSegmenter|null>(null);
+ const frame=useRef(0),generation=useRef(0);
+ const [active,A]=useState(false),[loading,L]=useState(false),[error,E]=useState(""),[tracking,T]=useState(false),[showHair,S]=useState(true);
+ const showRef=useRef(true);
+ const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:en;
+ function release(){
+  generation.current++;cancelAnimationFrame(frame.current);
+  stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;
+  face.current?.close();face.current=null;seg.current?.close();seg.current=null;
+  if(video.current)video.current.srcObject=null;
+  const c=canvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height);
+ }
+ function stop(){release();A(false);L(false);T(false);}
+ useEffect(()=>{const hidden=()=>{if(document.hidden)stop()};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);release();};},[image]);
+ async function start(){
+  if(loading||active)return;
+  E("");L(true);T(false);const run=++generation.current;
+  const current=()=>run===generation.current;
+  try{
+   if(!navigator.mediaDevices?.getUserMedia)throw Error("Camera not supported.");
+   const vision=await import("@mediapipe/tasks-vision"),files=await vision.FilesetResolver.forVisionTasks(WASM);
+   if(!current())return;
+   const source=new Image();source.src=image;await source.decode();
+   if(!current())return;
+   const w=Math.min(source.naturalWidth,768),h=Math.round(w*source.naturalHeight/source.naturalWidth);
+   const portrait=document.createElement("canvas");portrait.width=w;portrait.height=h;
+   const pc=portrait.getContext("2d",{willReadFrequently:true});if(!pc)throw Error("Canvas unavailable.");
+   pc.drawImage(source,0,0,w,h);
+   const f=await vision.FaceLandmarker.createFromOptions(files,{baseOptions:{modelAssetPath:FACE,delegate:"CPU"},runningMode:"IMAGE",numFaces:1});
+   if(!current()){f.close();return;}face.current=f;
+   const landmarks=f.detect(portrait).faceLandmarks[0],base=landmarks&&anchor(landmarks,w,h);
+   if(!base)throw Error("No clear face in generated preview.");
+   const s=await vision.ImageSegmenter.createFromOptions(files,{baseOptions:{modelAssetPath:HAIR,delegate:"CPU"},runningMode:"IMAGE",outputCategoryMask:true,outputConfidenceMasks:false});
+   if(!current()){s.close();return;}seg.current=s;
+   let pixels=0;
+   s.segment(portrait,result=>{
+    const mask=result.categoryMask;if(!mask)throw Error("Hair mask unavailable.");
+    const maskCanvas=document.createElement("canvas");maskCanvas.width=mask.width;maskCanvas.height=mask.height;
+    const mc=maskCanvas.getContext("2d");if(!mc)throw Error("Mask canvas unavailable.");
+    const labels=mask.getAsUint8Array(),rgba=mc.createImageData(mask.width,mask.height);
+    for(let i=0;i<labels.length;i++){if(labels[i]===1){rgba.data[i*4+3]=255;pixels++;}}
+    mc.putImageData(rgba,0,0);pc.globalCompositeOperation="destination-in";pc.imageSmoothingEnabled=true;pc.drawImage(maskCanvas,0,0,w,h);pc.globalCompositeOperation="source-over";
+   });
+   s.close();seg.current=null;
+   if(pixels<30)throw Error("Could not isolate hair in this image.");
+   await f.setOptions({runningMode:"VIDEO"});
+   if(!current())return;
+   const live=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
+   if(!current()){live.getTracks().forEach(t=>t.stop());return;}
+   stream.current=live;const v=video.current,c=canvas.current;
+   if(!v||!c)throw Error("Camera display unavailable.");
+   v.srcObject=live;await v.play();if(!current())return;
+   const ctx=c.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");
+   A(true);L(false);
+   let last=-1,previous:Anchor|null=null,lastTracked=false;
+   const loop=(now:number)=>{
+    if(!current())return;
+    try{
+     if(v.readyState>=2&&v.currentTime!==last){
+      last=v.currentTime;const vw=v.videoWidth,vh=v.videoHeight;
+      if(c.width!==vw||c.height!==vh){c.width=vw;c.height=vh;}
+      ctx.clearRect(0,0,vw,vh);
+      const points=f.detectForVideo(v,now).faceLandmarks[0],p=points&&anchor(points,vw,vh);
+      const visible=Boolean(p&&Math.abs(p.yaw-base.yaw)<0.45);
+      if(visible!==lastTracked){lastTracked=visible;T(visible);}
+      if(p&&visible){
+       const a=previous?{x:previous.x*.25+p.x*.75,y:previous.y*.25+p.y*.75,width:previous.width*.25+p.width*.75,height:previous.height*.25+p.height*.75,roll:p.roll,yaw:p.yaw}:p;
+       previous=a;
+       if(showRef.current){
+        ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.roll);ctx.scale(a.width/base.width,a.height/base.height);ctx.rotate(-base.roll);
+        // Texture is isolated from the generated photograph, not a solid cartoon wig.
+        ctx.drawImage(portrait,-base.x,-base.y);ctx.restore();
+       }
+      }else previous=null;
+     }
+     frame.current=requestAnimationFrame(loop);
+    }catch{stop();E(pick("Face tracking stopped. Try restarting.","Praćenje lica je prekinuto. Pokreni kameru ponovo.","Gesichtserkennung gestoppt. Starte die Kamera erneut."));}
+   };
+   frame.current=requestAnimationFrame(loop);
+  }catch{if(current()){stop();E(pick("Camera or hair tracking could not start. Check camera permission, connection and use a clear front-facing preview.","Kamera ili praćenje kose nije pokrenuto. Proveri dozvolu, internet i jasnu fotografiju lica spreda.","Kamera oder Haarerkennung konnte nicht starten. Prüfe Berechtigung, Verbindung und Frontalfoto."));}}
+ }
+ return <section className="mirrorPanel"><div className="eyebrow">STYLEMUSE LAB · AR BETA</div><h3>{pick("See your look in motion","Pogledaj frizuru u pokretu","Dein Look in Bewegung")}</h3>
+ <p className="privacy">{pick("Live camera preview uses the hair texture from your AI image and follows your face. Front and small side angles only; this is experimental AR, not a full 3D reconstruction. Your original hair may remain visible.","Kamera koristi teksturu kose sa AI slike i prati lice. Prikaz radi spreda i pod manjim uglovima; ovo je eksperimentalni AR, ne kompletan 3D model. Tvoja postojeća kosa može ostati vidljiva.","Die Kamera nutzt die Haartextur aus deinem KI-Bild und folgt deinem Gesicht. Nur frontal und bei kleinen Drehungen; experimentelle AR, kein vollständiges 3D-Modell. Dein eigenes Haar kann sichtbar bleiben.")}</p>
+ <div className="mirrorStage" hidden={!active&&!loading}><video ref={video} muted playsInline autoPlay/><canvas ref={canvas}/></div>
+ {loading&&<p role="status">{pick("Preparing hair texture and face tracking…","Pripremam teksturu kose i praćenje lica…","Haartextur und Tracking werden vorbereitet…")}</p>}
+ {active&&<p role="status" className="privacy">{tracking?pick("Tracking active","Praćenje aktivno","Tracking aktiv"):pick("Face the camera and turn only slightly.","Pogledaj pravo u kameru i blago okreni glavu.","Schau in die Kamera und drehe den Kopf nur leicht.")}</p>}
+ <div className="lookActions">{active||loading?<button type="button" className="secondary" onClick={stop}>{pick("Stop camera","Isključi kameru","Kamera stoppen")}</button>:<button type="button" className="secondary" onClick={()=>void start()}>{pick("Start live camera","Pokreni kameru uživo","Live-Kamera starten")}</button>}
+ {active&&<button type="button" className="secondary" aria-pressed={showHair} onClick={()=>{showRef.current=!showRef.current;S(showRef.current)}}>{showHair?pick("Show original","Prikaži original","Original anzeigen"):pick("Show hairstyle","Prikaži frizuru","Frisur anzeigen")}</button>}</div>
+ {error&&<p className="error" role="alert">{error}</p>}
+ <p className="privacy">{pick("Camera frames are processed on your device. Tracking models download from Google and jsDelivr. No additional image credit is used.","Kadrovi kamere obrađuju se na tvom uređaju. Modeli se preuzimaju sa Google-a i jsDelivr-a. Ne troši dodatni kredit za sliku.","Kamerabilder werden lokal verarbeitet. Modelle werden von Google und jsDelivr geladen. Kein zusätzliches Bildkontingent.")}</p></section>
 }
