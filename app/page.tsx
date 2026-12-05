@@ -1,5 +1,7 @@
  "use client";
 import {getLabels} from "./lib/locale";
+import {studioKeys,westernStudioRows} from "./lib/studio-west";
+import {otherStudioRows} from "./lib/studio-other";
 import InstallApp from "./components/InstallApp";
 import LiveMirror from "./components/LiveMirror";
 import Image from "next/image";
@@ -49,6 +51,8 @@ export default function Home(){
  const [styleMode,setStyleMode]=useState<"auto"|"custom">("auto");
  const [resultMode,setResultMode]=useState<"auto"|"custom">("auto");
  const [resultRequest,setResultRequest]=useState("");
+ const [resultProfile,setResultProfile]=useState<{texture:string;density:string;length:string}|null>(null);
+ const [lastPreviewRequest,setLastPreviewRequest]=useState<{hairstyle:string;requested:string;hairProfile:{texture:string;density:string;length:string}}|null>(null);
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
 const [previewStyle,setPreviewStyle]=useState("");
@@ -79,7 +83,7 @@ const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const ui=getLabels(lang);
  const t=translations[lang]||extraTranslations[lang]||translations.en;
- const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:en;
+ const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:(westernStudioRows[lang]||otherStudioRows[lang])?.[studioKeys.indexOf(en)]||en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
  function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
@@ -95,7 +99,7 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
   if(signedIn!==true){setError("Sign in with a verified email first.");return;}
   if(!consent){setError("Please confirm permission to process your photo.");return;}
   if(!photo){setError("Please upload a photo first.");return;}
-  setBusy(true);setError("");setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
+  setBusy(true);setError("");setLastPreviewRequest(null);setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
     const compressed = await compressPhoto(photo,1400,0.8,1800000);
     const fd=new FormData();
@@ -107,31 +111,32 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     const res=await authenticatedFetch("/api/analyze",{method:"POST",body:fd});
     const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
-    setResultMode(styleMode);setResultRequest(requested);setResult(data);
-    if(automaticPreview)void tryOn(data.hairstyle,requested);
+    setResultMode(styleMode);setResultRequest(requested);setResultProfile({...form});setResult(data);
+    if(automaticPreview)void tryOn(data.hairstyle,requested,form);
   }catch(e:any){
     setError(e.message||t.error);
   }finally{
     setBusy(false);
   }
 }
-async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride?"":resultRequest){
+async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride?"":resultRequest,hairProfile=resultProfile||form){
   const hairstyle=hairstyleOverride||result?.hairstyle;
   if(!photo||!hairstyle||!consent||signedIn!==true)return;
 
+  setLastPreviewRequest({hairstyle,requested,hairProfile:{...hairProfile}});
   setTryOnBusy(true);
   setTryOnError("");
   setSaveNotice("");
   // Retain the last successful preview while generating a different look.
 
   try{
-    const compressed = await compressPhoto(photo,1024,0.78,1500000);
+    const compressed = await compressPhoto(photo,1536,0.89,2000000);
 
     const fd = new FormData();
     fd.append("photo",compressed,"photo.jpg");
     fd.append("consent","yes");
     fd.append("hairstyle",hairstyle);
-    fd.append("desired",requested);fd.append("hairDetails",JSON.stringify(Object.fromEntries(Object.entries({texture:form.texture,density:form.density,length:form.length}).filter(([,v])=>v!=="Not sure"))));
+    fd.append("desired",requested);fd.append("hairDetails",JSON.stringify(Object.fromEntries(Object.entries({texture:hairProfile.texture,density:hairProfile.density,length:hairProfile.length}).filter(([,v])=>v!=="Not sure"))));
 
     const res = await authenticatedFetch("/api/try-on",{
       method:"POST",
@@ -231,7 +236,7 @@ async function sendChat(e?:any){
   {(!tryOnImage||tryOnError)&&<button
     className="primary full"
     disabled={tryOnBusy||busy}
-    onClick={() => void tryOn()}
+    onClick={() => void (tryOnError&&lastPreviewRequest?tryOn(lastPreviewRequest.hairstyle,lastPreviewRequest.requested,lastPreviewRequest.hairProfile):tryOn())}
   >
     {tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦"}
   </button>}

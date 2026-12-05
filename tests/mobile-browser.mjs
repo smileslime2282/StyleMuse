@@ -55,6 +55,7 @@ try{
  await page.getByRole("button",{name:"✦ AI Stylist",exact:true}).click();await page.getByPlaceholder("Ask your stylist…").fill("How do I style this?");
  await page.getByPlaceholder("Ask your stylist…").press("Enter");await page.getByText("Use a heat protectant before styling.",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
+ for(const [locale,label] of [["es","Que la IA elija por mí"],["fr","L’IA choisit pour moi"],["it","Lascia scegliere all’IA"],["pt","Deixar a IA escolher por mim"],["nl","Laat AI voor mij kiezen"],["pl","Niech AI wybierze za mnie"],["tr","Benim için yapay zekâ seçsin"],["ar","دع الذكاء الاصطناعي يختار لي"],["hi","AI मेरे लिए चुने"],["ja","AIにおまかせ"],["ko","AI가 추천해 주세요"],["zh","让 AI 为我选择"]]){await page.locator(".navright select").selectOption(locale);await page.getByRole("button",{name:label,exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,locale+" studio overflow");}
  await page.locator(".navright select").selectOption("sr");await page.getByRole("link",{name:"Nalog",exact:true}).waitFor();
  await page.reload();await page.waitForFunction(()=>document.documentElement.lang==="sr");
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Mobile horizontal overflow");
