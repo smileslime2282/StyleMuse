@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {createServer} from "node:https";
 import {request} from "node:http";
 import {readFileSync} from "node:fs";
+import ts from "typescript";
 const base="https://127.0.0.1:3443";
 const proxy=createServer({key:readFileSync("/tmp/stylemuse-qa-key.pem"),cert:readFileSync("/tmp/stylemuse-qa-cert.pem")},(req,res)=>{
  const upstream=request({hostname:"127.0.0.1",port:3100,path:req.url,method:req.method,headers:{...req.headers,host:"127.0.0.1:3100","x-forwarded-proto":"https"}},r=>{res.writeHead(r.statusCode||502,r.headers);r.pipe(res);});
@@ -10,12 +11,28 @@ const proxy=createServer({key:readFileSync("/tmp/stylemuse-qa-key.pem"),cert:rea
 });
 await new Promise((resolve,reject)=>{proxy.once("error",reject);proxy.listen(3443,"127.0.0.1",resolve)});
 const jpeg=Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDoaKKKzPUCiiigAooooAKKKKACiiigAooooA//2Q==","base64");
-const browser=await chromium.launch({headless:true});
+const browser=await chromium.launch({headless:true,args:["--use-gl=angle","--use-angle=swiftshader","--enable-unsafe-swiftshader"]});
 try{
  const ctx=await browser.newContext({...devices["Pixel 7"],locale:"en-US",colorScheme:"light",ignoreHTTPSErrors:true});
  const page=await ctx.newPage();const errors=[];
  page.on("pageerror",e=>errors.push(e.message));
- await page.goto(base+"/account");await page.locator('input[type=email]').fill("premium@example.invalid");await page.locator('input[type=password]').fill("test-password");
+ await page.goto(base+"/account");
+ const projectionCode=ts.transpileModule(readFileSync("app/lib/hair-projection.ts","utf8"),{compilerOptions:{module:ts.ModuleKind.CommonJS,target:ts.ScriptTarget.ES2020}}).outputText;
+ const meshTest=await page.evaluate(code=>{
+  const mod={exports:{}};new Function("exports","module",code)(mod.exports,mod);
+  const texture=document.createElement("canvas");texture.width=256;texture.height=256;
+  const tc=texture.getContext("2d");tc.fillStyle="#ad794e";tc.fillRect(48,20,160,80);
+  const canvas=document.createElement("canvas");canvas.width=256;canvas.height=256;
+  const base={x:128,y:110,width:100,height:140,roll:0,yaw:0,pitch:0};
+  const renderer=mod.exports.createHairProjection(canvas,texture,base);if(!renderer)return {supported:false,visible:false,rotates:false};
+  const gl=canvas.getContext("webgl"),pixels=new Uint8Array(256*256*4);
+  const read=()=>{gl.readPixels(0,0,256,256,gl.RGBA,gl.UNSIGNED_BYTE,pixels);let visible=0,weighted=0;for(let i=3;i<pixels.length;i+=4){if(pixels[i]>0){visible++;weighted+=((i-3)/4)%256;}}return {visible,weighted};};
+  renderer.draw(base,256,256);const first=read();
+  renderer.draw({...base,yaw:.22,pitch:.1},256,256);const second=read();renderer.close();
+  return {supported:true,visible:first.visible>1000&&second.visible>1000,rotates:first.weighted!==second.weighted};
+ },projectionCode);
+ assert.equal(meshTest.supported,true,"Software WebGL renderer is available in CI");assert.equal(meshTest.visible,true,"Hair texture mesh has visible pixels");assert.equal(meshTest.rotates,true,"Mesh changes with tracked pose");
+ await page.locator('input[type=email]').fill("premium@example.invalid");await page.locator('input[type=password]').fill("test-password");
  const loginResponse=page.waitForResponse(r=>r.url().endsWith("/api/account")&&r.request().method()==="POST");
  await page.getByRole("button",{name:"Sign in",exact:true}).click();const login=await loginResponse;assert.equal(login.status(),200,await login.text());
  assert.ok((await ctx.cookies()).some(c=>c.name==="sm_session"&&c.secure&&c.httpOnly),"Secure session cookie must be set");
