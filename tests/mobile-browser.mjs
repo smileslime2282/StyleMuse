@@ -24,10 +24,11 @@ try{
  const analysis=page.locator("#scanner .fields > button.primary");
  await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
  assert.equal(await analysis.isEnabled(),false,"Consent required");
- await page.locator(".consent input").check();await analysis.click();
+ await page.locator(".consent input").first().check();await analysis.click();
  await page.locator(".resultHero h3").waitFor();
  const preview=page.locator('img[alt="AI-generated hairstyle preview"]');
  await preview.waitFor({timeout:30000});await page.waitForFunction(()=>Array.from(document.images).some(x=>x.alt==="AI-generated hairstyle preview"&&x.complete&&x.naturalWidth>0));
+ await page.getByRole("button",{name:"Slider",exact:true}).click();await page.getByRole("slider",{name:"Before and after comparison"}).fill("75");await page.getByRole("button",{name:"Side by side",exact:true}).click();
  await page.getByRole("button",{name:/Save on this device/}).click();await page.getByText("Saved on this device.",{exact:true}).waitFor();
  await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
  await page.locator(".lookActions button").filter({hasText:"Remove"}).first().click();assert.equal(await page.getByRole("heading",{name:"Saved looks"}).count(),0);
