@@ -1,6 +1,7 @@
  "use client";
 import {getLabels} from "./lib/locale";
 import InstallApp from "./components/InstallApp";
+import LiveMirror from "./components/LiveMirror";
 import {compressPhoto,photoDataUrl} from "./lib/photo-client";
 import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useState } from "react";
@@ -25,13 +26,13 @@ const extraTranslations: Record<string, Record<string,string>> = {
  zh:{nav:"你的专属 AI 发型顾问",tag:"为你量身打造的发型",title:"找到真正适合你的发型。",intro:"根据脸型、发质和日常习惯推荐发型，并提供在家复刻造型的简单步骤。",start:"寻找我的发型",upload:"上传正面照片",uploadHint:"自然光效果最佳。请勿使用滤镜或太阳镜。",texture:"自然发质",straight:"直发",wavy:"波浪发",curly:"卷发",coily:"紧密卷发",density:"发量",fine:"细软",medium:"中等",thick:"浓密",face:"脸型（选填）",unknown:"不确定",oval:"椭圆形",round:"圆形",square:"方形",heart:"心形",oblong:"长形",diamond:"菱形",length:"当前发长",short:"短发",shoulder:"齐肩",long:"长发",time:"每日造型时间",five:"5 分钟以内",ten:"约 10 分钟",twenty:"15–20 分钟",more:"30 分钟以上",vibe:"偏好风格",natural:"自然随性",polished:"优雅精致",playful:"时尚活泼",romantic:"柔美浪漫",bold:"大胆个性",analyze:"分析我的照片 ✦",loading:"造型顾问正在思考…",result:"你的 StyleMuse 发型方案",privacy:"照片会安全发送用于分析，本演示不会保存照片。",error:"无法分析照片，请尝试更清晰的正面照片。",why:"它可能适合你的原因",routine:"居家造型步骤",tools:"所需工具",salon:"可以向发型师提出的要求",disclaimer:"AI 建议仅供参考，不保证实际效果。",language:"语言"}
 };
 const languageOptions = [{id:"en",name:"English"},{id:"de",name:"Deutsch"},{id:"sr",name:"Srpski"},{id:"es",name:"Español"},{id:"fr",name:"Français"},{id:"it",name:"Italiano"},{id:"pt",name:"Português"},{id:"nl",name:"Nederlands"},{id:"pl",name:"Polski"},{id:"tr",name:"Türkçe"},{id:"ar",name:"العربية"},{id:"hi",name:"हिन्दी"},{id:"ja",name:"日本語"},{id:"ko",name:"한국어"},{id:"zh",name:"中文"}];
-const moreLanguages = ["es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"];
+
 export default function Home(){
-  const [darkMode,setDarkMode]=useState(false);
+  const [darkMode,setDarkMode]=useState(true);
 
  useEffect(()=>{
    const saved=localStorage.getItem("stylemuse-theme");
-   setDarkMode(saved ? saved==="dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+   setDarkMode(saved ? saved==="dark" : true);
  },[]);
 
  function toggleTheme(){
@@ -43,6 +44,7 @@ export default function Home(){
  }
  const [lang,setLang]=useState("en"), [photo,setPhoto]=useState<File|null>(null), [preview,setPreview]=useState(""), [busy,setBusy]=useState(false), [result,setResult]=useState<any>(null), [error,setError]=useState("");
  const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
+ const [desired,setDesired]=useState(""),[hairDetails,setHairDetails]=useState("");
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
 const [previewStyle,setPreviewStyle]=useState("");
@@ -73,6 +75,7 @@ const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const ui=getLabels(lang);
  const t=translations[lang]||extraTranslations[lang]||translations.en;
+ const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
  function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
@@ -93,24 +96,26 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     fd.append("consent","yes");
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
+    fd.append("desired",desired.trim());fd.append("hairDetails",hairDetails.trim());
     const res=await authenticatedFetch("/api/analyze",{method:"POST",body:fd});
     const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
     setResult(data);
-    if(automaticPreview)void tryOn(data.hairstyle);
+    if(automaticPreview)void tryOn(data.hairstyle,desired.trim());
   }catch(e:any){
     setError(e.message||t.error);
   }finally{
     setBusy(false);
   }
 }
-async function tryOn(hairstyleOverride?:string){
+async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride? "":desired.trim()){
   const hairstyle=hairstyleOverride||result?.hairstyle;
   if(!photo||!hairstyle||!consent||signedIn!==true)return;
 
   setTryOnBusy(true);
   setTryOnError("");
   setSaveNotice("");
+  setTryOnImage("");
 
   try{
     const compressed = await compressPhoto(photo,1024,0.78,1500000);
@@ -119,6 +124,7 @@ async function tryOn(hairstyleOverride?:string){
     fd.append("photo",compressed,"photo.jpg");
     fd.append("consent","yes");
     fd.append("hairstyle",hairstyle);
+    fd.append("desired",requested);fd.append("hairDetails",(form.texture+"; "+form.density+" density; "+form.length+"; "+hairDetails).slice(0,400));
 
     const res = await authenticatedFetch("/api/try-on",{
       method:"POST",
@@ -138,7 +144,7 @@ async function tryOn(hairstyleOverride?:string){
     if(!data.image) throw new Error("No generated image returned.");
 
     setTryOnImage(data.image);
-    setPreviewStyle(hairstyle);
+    setPreviewStyle(requested||hairstyle);
     setSplit(50);
 
   }catch(e:any){
@@ -198,17 +204,17 @@ async function sendChat(e?:any){
 }
  
    return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
-  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} disabled={busy||tryOnBusy} value={lang} onChange={e=>{const next=e.target.value;setLang(next);try{localStorage.setItem("sm-language",next);}catch{}}}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
-  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo" aria-hidden="true"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
+  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{ui.plans}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} disabled={busy||tryOnBusy} value={lang} onChange={e=>{const next=e.target.value;setLang(next);try{localStorage.setItem("sm-language",next);}catch{}}}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></div></header>
+  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual editorial"><div className="editorialPortrait"><img src="https://images.pexels.com/photos/32349722/pexels-photo-32349722.jpeg?auto=compress&cs=tinysrgb&w=640" alt={pick("Textured men's hairstyle inspiration","Inspiracija za mušku frizuru","Inspiration für Herrenfrisuren")} referrerPolicy="no-referrer"/><span>01 · {pick("HIM","ZA NJEGA","FÜR IHN")}</span></div><div className="editorialPortrait"><img src="https://images.pexels.com/photos/4186422/pexels-photo-4186422.jpeg?auto=compress&cs=tinysrgb&w=640" alt={pick("Wavy women's hairstyle inspiration","Inspiracija za žensku frizuru","Inspiration für Damenfrisuren")} referrerPolicy="no-referrer"/><span>02 · {pick("HER","ZA NJU","FÜR SIE")}</span></div><div className="editorialMark">STYLEMUSE <b>✦</b><small>{pick("Style inspiration","Inspiracija za stil","Stil-Inspiration")}</small></div></div></section>
   <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
    <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
 <label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving||localSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving||localSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>Remove photo</button>}</div>
-    <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
+    <div className="fields"><div className="customBrief full"><div className="eyebrow">{pick("YOUR VISION","TVOJA IDEJA","DEINE IDEE")}</div><h3>{pick("Describe your dream hairstyle","Opiši frizuru koju želiš","Beschreibe deine Wunschfrisur")}</h3><label className="field">{pick("Desired hairstyle (optional)","Željena frizura (opciono)","Wunschfrisur (optional)")}<textarea rows={3} maxLength={400} value={desired} disabled={busy||tryOnBusy} onChange={e=>setDesired(e.target.value)} placeholder={pick("e.g. low taper fade, textured top, keep natural dark color","Npr. low taper fade, tekstura gore, prirodna tamna boja","z. B. Low Taper Fade, Struktur oben, natürliche dunkle Farbe")}/></label><div className="suggestionChips">{["Low taper fade","Textured crop","Curtain bangs","Soft layers","Curly bob"].map(style=><button type="button" className="secondary" key={style} disabled={busy||tryOnBusy} onClick={()=>setDesired(style)}>{style}</button>)}</div><label className="field">{pick("Tell us more about your current hair","Opiši kakva ti je sada kosa","Beschreibe dein aktuelles Haar")}<textarea rows={2} maxLength={400} value={hairDetails} disabled={busy||tryOnBusy} onChange={e=>setHairDetails(e.target.value)} placeholder={pick("e.g. thick, wavy, hard to style at the sides","Npr. gusta, talasasta, teško se sređuje sa strane","z. B. dick, wellig, an den Seiten schwer zu stylen")}/></label><p className="privacy">{pick("Leave the desired style blank for an AI recommendation. A complete plan with a preview uses one analysis and one image credit.","Ako želiš preporuku AI-ja, ostavi željenu frizuru praznu. Kompletan plan sa slikom troši jedan kredit za analizu i jedan za sliku.","Ohne Wunschfrisur erhältst du eine KI-Empfehlung. Plan mit Vorschau kostet eine Analyse und ein Bildkontingent.")}</p></div>{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{lang==="sr"?"Prijavi se ili napravi nalog":lang==="de"?"Anmelden oder Konto erstellen":"Sign in or create a free account"}</a>}
     <label className="consent"><input type="checkbox" checked={automaticPreview} disabled={busy||tryOnBusy} onChange={e=>setAutomaticPreview(e.target.checked)}/><span>{lang==="sr"?"Automatski napravi AI prikaz posle analize (troši jedan kredit za sliku).":lang==="de"?"KI-Vorschau nach der Analyse automatisch erstellen (verbraucht ein Bildkontingent).":"Automatically create a preview after analysis (uses one image credit)."}</span></label>
-    <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||localSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+    <button className="primary full" disabled={busy||tryOnBusy||cloudSaving||localSaving||!photo||!consent||signedIn!==true} onClick={analyze}>{busy?t.loading:desired.trim()?pick("Create my custom look ✦","Napravi moju frizuru ✦","Meinen Wunschlook erstellen ✦"):t.analyze}</button>{error&&<p className="error">{error}</p>}
     </div></div>
   </section>
  
@@ -237,9 +243,10 @@ async function sendChat(e?:any){
     <button className="primary full" type="button" disabled={localSaving||tryOnBusy||cloudSaving||busy} onClick={()=>void saveLook()} style={{marginTop:12}}>{localSaving?"Saving…":ui.saveLocal} ♡</button>
     {premium&&<><button className="secondary full" type="button" disabled={cloudSaving||localSaving||tryOnBusy||busy} onClick={()=>void saveCloud()}>{cloudSaving?"Saving…":ui.saveCloud}</button><a className="secondary full" href="/looks">{ui.gallery}</a></>}
     <p role="status">{saveNotice}</p>
+    {!tryOnBusy&&<LiveMirror key={tryOnImage.slice(-120)} image={tryOnImage} lang={lang}/>}
   </>
 )}
-<div className="alternativeLook"><h4>{lang==="sr"?"Istraži još frizura":lang==="de"?"Weitere Frisuren ausprobieren":"Explore another hairstyle"}</h4><label className="field">{lang==="sr"?"Izaberi stil":lang==="de"?"Stil auswählen":"Choose a style"}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="privacy">{lang==="sr"?"Svaki novi prikaz troši jedan kredit. Uputstvo ispod odnosi se na originalnu preporuku.":lang==="de"?"Jede neue Vorschau verbraucht ein Bildkontingent. Die Anleitung unten gehört zur ursprünglichen Empfehlung.":"Each new preview uses one image credit. The guide below is for your original recommendation."}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving} onClick={()=>void tryOn(alternative)}>{lang==="sr"?"Generiši novi prikaz":lang==="de"?"Neue Vorschau erstellen":"Generate another preview"}</button></div>
+<div className="alternativeLook"><h4>{lang==="sr"?"Istraži još frizura":lang==="de"?"Weitere Frisuren ausprobieren":"Explore another hairstyle"}</h4><label className="field">{lang==="sr"?"Izaberi stil":lang==="de"?"Stil auswählen":"Choose a style"}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="privacy">{lang==="sr"?"Svaki novi prikaz troši jedan kredit. Uputstvo ispod odnosi se na originalnu preporuku.":lang==="de"?"Jede neue Vorschau verbraucht ein Bildkontingent. Die Anleitung unten gehört zur ursprünglichen Empfehlung.":"Each new preview uses one image credit. The guide below is for your original recommendation."}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving} onClick={()=>void tryOn(alternative,"")}>{lang==="sr"?"Generiši novi prikaz":lang==="de"?"Neue Vorschau erstellen":"Generate another preview"}</button></div>
 </div>
    <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
    <p className="disclaimer">{t.disclaimer}</p></section>}
@@ -270,7 +277,7 @@ async function sendChat(e?:any){
     {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
   </button>
 </div>
-{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three free previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?"Selected":ui.compare}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>{ui.remove}</button></div></article>)}</div></section>}
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three saved previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?"Selected":ui.compare}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>{ui.remove}</button></div></article>)}</div></section>}
 <section className="how-it-works">
   <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
   <h2>
