@@ -24,10 +24,11 @@ try{
  const analysis=page.locator("#scanner .fields > button.primary");
  await page.locator("#photo").setInputFiles({name:"synthetic.jpg",mimeType:"image/jpeg",buffer:jpeg});
  assert.equal(await analysis.isEnabled(),false,"Consent required");
- await page.locator(".consent input").first().check();await analysis.click();
+ await page.getByPlaceholder("e.g. low taper fade, textured top, keep natural dark color").fill("Low taper fade, textured top");await page.getByPlaceholder("e.g. thick, wavy, hard to style at the sides").fill("Thick wavy hair");
+ await page.locator(".consent input").first().check();const analysisRequest=page.waitForRequest(r=>r.url().endsWith("/api/analyze")&&r.method()==="POST");await analysis.click();const payload=(await analysisRequest).postData()||"";assert.ok(payload.includes("Low taper fade, textured top")&&payload.includes("Thick wavy hair"));
  await page.locator(".resultHero h3").waitFor();
  const preview=page.locator('img[alt="AI-generated hairstyle preview"]');
- await preview.waitFor({timeout:30000});await page.waitForFunction(()=>Array.from(document.images).some(x=>x.alt==="AI-generated hairstyle preview"&&x.complete&&x.naturalWidth>0));
+ await preview.waitFor({timeout:30000});await page.getByRole("button",{name:"Start live camera",exact:true}).waitFor();assert.equal(await page.locator(".mirrorStage").isVisible(),false,"Camera must not start automatically");await page.waitForFunction(()=>Array.from(document.images).some(x=>x.alt==="AI-generated hairstyle preview"&&x.complete&&x.naturalWidth>0));
  await page.getByRole("button",{name:"Slider",exact:true}).click();await page.getByRole("slider",{name:"Before and after comparison"}).fill("75");await page.getByRole("button",{name:"Side by side",exact:true}).click();
  await page.getByRole("button",{name:/Save on this device/}).click();await page.getByText("Saved on this device.",{exact:true}).waitFor();
  await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
