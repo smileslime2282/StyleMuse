@@ -32,6 +32,7 @@ try{
  await page.getByRole("button",{name:/Save on this device/}).click();await page.getByText("Saved on this device.",{exact:true}).waitFor();
  await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
  await page.locator(".lookActions button").filter({hasText:"Remove"}).first().click();assert.equal(await page.getByRole("heading",{name:"Saved looks"}).count(),0);
+ await page.locator(".alternativeLook select").selectOption("Sleek bob");await page.getByRole("button",{name:"Generate another preview",exact:true}).click();await page.locator(".previewStyle").filter({hasText:"Sleek bob"}).waitFor();
  await page.getByRole("button",{name:"✦ AI Stylist",exact:true}).click();await page.getByPlaceholder("Ask your stylist…").fill("How do I style this?");
  await page.getByPlaceholder("Ask your stylist…").press("Enter");await page.getByText("Use a heat protectant before styling.",{exact:true}).waitFor();
  await page.getByRole("button",{name:"Close",exact:true}).click();
@@ -40,11 +41,16 @@ try{
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Mobile horizontal overflow");
  await page.locator(".navright select").selectOption("ar");await page.waitForFunction(()=>document.querySelector("main")?.dir==="rtl");
  await page.locator(".navright select").selectOption("en");await page.getByRole("link",{name:"Account",exact:true}).click();
+ await page.getByText("Privacy controls",{exact:true}).click();
+ page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Request account deletion",exact:true}).click();await page.getByRole("button",{name:"Withdraw deletion request",exact:true}).waitFor();
+ page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Withdraw deletion request",exact:true}).click();await page.getByText("Request withdrawn.",{exact:true}).waitFor();
+ await page.getByText("Privacy controls",{exact:true}).click();
  await page.getByRole("link",{name:"My gallery",exact:true}).click();await page.getByRole("heading",{name:"My gallery",exact:true}).waitFor();
  await page.getByRole("heading",{name:"Soft waves",exact:true}).waitFor();
  page.once("dialog",d=>d.accept());await page.getByRole("button",{name:"Remove",exact:true}).click();await page.getByText("Removed from your account.",{exact:true}).waitFor();
  await page.goto(base+"/pricing");await page.getByRole("button",{name:"Test Premium checkout"}).waitFor();
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,"Pricing horizontal overflow");
+ for(const [locale,button] of [["ja","Premium決済をテスト"],["es","Probar pago Premium"],["ar","اختبار دفع Premium"]]){await page.evaluate(l=>localStorage.setItem("sm-language",l),locale);await page.reload();await page.getByRole("button",{name:button,exact:true}).waitFor();assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=window.innerWidth+1),true,locale+" pricing overflow");}
  assert.deepEqual(errors,[]);
  console.log("PASS Android mobile browser: sign in, upload, consent, automatic preview, local and cloud gallery, chat, locale persistence, RTL, pricing, layout");
  await ctx.close();
