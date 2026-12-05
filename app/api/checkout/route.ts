@@ -4,27 +4,30 @@ import {billingConfig,stripeHeaders,allowedBillingOrigin} from "../../lib/billin
 export const runtime="nodejs";
 export async function POST(req:NextRequest){
  const c=billingConfig();if(!c)return error("Checkout is not enabled.",503);
- const {price}=c;
+
  const origin=trustedOrigin(req);if(!origin||!allowedBillingOrigin(origin,c))return error("Invalid request origin.",403);
  try{
  const user=await verifiedUser(req);
  if(!user)return NextResponse.redirect(origin+"/account",303);
+ const requested=req.headers.get("content-type")?.includes("form")?(await req.formData()).get("plan"):null;
+ if(requested!==null&&requested!=="starter"&&requested!=="premium")return error("Unknown plan.",400);
+ const plan=requested==="starter"?"starter":"premium",price=plan==="starter"?c.starterPrice:c.price;
  const subs=await subscriptions(user.id);
  if(subs.some((s:any)=>["active","trialing","past_due","unpaid","incomplete","paused"].includes(s.status)))return NextResponse.redirect(origin+"/account",303);
  const headers=stripeHeaders(c);
  // The live launch must use the approved EUR monthly tax-inclusive price.
- if(c.live){const p=await fetch("https://api.stripe.com/v1/prices/"+encodeURIComponent(price),{headers,cache:"no-store"});const d=await p.json();if(!p.ok||d.livemode!==true||d.active!==true||d.currency!=="eur"||d.unit_amount!==799||d.recurring?.interval!=="month"||d.recurring?.interval_count!==1||d.tax_behavior!=="inclusive")return error("Approved launch price is not configured.",503);}
+ if(c.live){const p=await fetch("https://api.stripe.com/v1/prices/"+encodeURIComponent(price),{headers,cache:"no-store"});const d=await p.json();if(!p.ok||d.livemode!==true||d.active!==true||d.currency!=="eur"||d.unit_amount!==(plan==="starter"?200:799)||d.recurring?.interval!=="month"||d.recurring?.interval_count!==1||d.tax_behavior!=="inclusive")return error("Approved launch price is not configured.",503);}
  const customer=await ensureBillingCustomer(user);
  // Reuse an existing hosted session rather than opening another concurrent subscription.
  const open=await fetch("https://api.stripe.com/v1/checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"100"}),{headers,cache:"no-store"});
  if(!open.ok)return error("Could not check pending checkout.",502);
  const sessions=await open.json();
  const pending=(Array.isArray(sessions.data)?sessions.data:[]).find((s:any)=>s.livemode===c.live&&s.mode==="subscription"&&s.client_reference_id===user.id&&typeof s.url==="string"&&s.url.startsWith("https://checkout.stripe.com/"));
- if(pending)return NextResponse.redirect(pending.url,303);
+ if(pending){if((pending.metadata?.stylemuse_plan||"premium")!==plan)return error("Finish or let your earlier checkout expire before selecting another plan.",409);return NextResponse.redirect(pending.url,303);}
  const lease=await checkoutLease(user.id,origin);
  // Stripe minimum expiry is 30 minutes. Reuse an idempotency key for all concurrent requests.
  if(lease.expires-Math.floor(Date.now()/1000)<1800)return error("An earlier checkout is still reserved. Try again after it expires.",409);
- const body=new URLSearchParams({mode:"subscription",customer,client_reference_id:user.id,"subscription_data[metadata][stylemuse_user_id]":user.id,"line_items[0][price]":price,"line_items[0][quantity]":"1",success_url:lease.origin+"/account?checkout=success",cancel_url:lease.origin+"/pricing",expires_at:String(lease.expires)});
+ const body=new URLSearchParams({mode:"subscription",customer,client_reference_id:user.id,"metadata[stylemuse_plan]":plan,"subscription_data[metadata][stylemuse_user_id]":user.id,"line_items[0][price]":price,"line_items[0][quantity]":"1",success_url:lease.origin+"/account?checkout=success",cancel_url:lease.origin+"/pricing",expires_at:String(lease.expires)});
  if(c.managed)body.set("managed_payments[enabled]","true");
  const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{method:"POST",headers:{...headers,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"stylemuse-"+c.environment+"-"+lease.id},body,cache:"no-store"});
  const session=await response.json();
