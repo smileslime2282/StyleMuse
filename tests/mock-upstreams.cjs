@@ -2,14 +2,16 @@
 "use strict";
 if(process.env.STYLEMUSE_TEST_MOCKS!=="1"||process.env.OPENAI_API_KEY!=="sk-test-not-real"||process.env.STRIPE_SECRET_KEY!=="sk_test_mock")throw Error("Mock loader requires isolated test credentials");
 const real=globalThis.fetch.bind(globalThis);
-const free="00000000-0000-4000-8000-000000000001",premium="00000000-0000-4000-8000-000000000002";
+const free="00000000-0000-4000-8000-000000000001",premium="00000000-0000-4000-8000-000000000002",starter="00000000-0000-4000-8000-000000000003";
 const accounts=new Map([["mock-free",{id:free,email:"free@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}],["mock-premium",{id:premium,email:"premium@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}]]);
+accounts.set("mock-starter",{id:starter,email:"starter@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"});
 const privacyRequests=new Map();
-const customers=new Map([[premium,"cus_PremiumQA"]]),usage=new Map(),looks=new Map(),objects=new Map(),pending=new Map();
+const customers=new Map([[premium,"cus_PremiumQA"],[starter,"cus_StarterQA"]]),usage=new Map(),looks=new Map(),objects=new Map(),pending=new Map();
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const list=data=>({object:"list",data,has_more:false});
 const jpeg="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDoaKKKzPUCiiigAooooAKKKKACiiigAooooA//2Q==";
 const sub={id:"sub_PremiumQA",customer:"cus_PremiumQA",livemode:false,status:"active",created:1796428800,metadata:{stylemuse_user_id:premium},items:{data:[{price:{id:"price_mock"}}]}};
+const starterSub={...sub,id:"sub_StarterQA",customer:"cus_StarterQA",metadata:{stylemuse_user_id:starter},items:{data:[{price:{id:process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf"}}]}};
 const userFor=t=>accounts.get(t.replace(/^Bearer /,""));
 const getId=(u,k)=>String(u.searchParams.get(k)||"").replace(/^eq\./,"");
 globalThis.fetch=async function(input,init){
@@ -25,7 +27,7 @@ globalThis.fetch=async function(input,init){
   if(path==="/auth/v1/recover"||path==="/auth/v1/logout")return json({});
   if(path==="/auth/v1/token"){
    const d=await body();
-   const token=u.searchParams.get("grant_type")==="refresh_token"?String(d.refresh_token).replace("refresh-",""):d.email==="premium@example.invalid"?"mock-premium":d.email==="free@example.invalid"?"mock-free":"";
+   const token=u.searchParams.get("grant_type")==="refresh_token"?String(d.refresh_token).replace("refresh-",""):d.email==="premium@example.invalid"?"mock-premium":d.email==="free@example.invalid"?"mock-free":d.email==="starter@example.invalid"?"mock-starter":"";
    if(!accounts.has(token))return json({error:"invalid"},400);
    return json({access_token:token,refresh_token:"refresh-"+token,expires_in:3600,user:accounts.get(token)});
   }
@@ -66,16 +68,16 @@ globalThis.fetch=async function(input,init){
  }
  if(u.hostname==="api.stripe.com"){
   if(auth!=="Bearer sk_test_mock")return json({error:"forbidden"},403);
-  if(path==="/v1/subscriptions/search")return json(list(u.searchParams.get("query")?.includes(premium)?[sub]:[]));
-  if(path==="/v1/subscriptions")return json(list(u.searchParams.get("customer")==="cus_PremiumQA"?[sub]:[]));
+  if(path==="/v1/subscriptions/search")return json(list(u.searchParams.get("query")?.includes(premium)?[sub]:u.searchParams.get("query")?.includes(starter)?[starterSub]:[]));
+  if(path==="/v1/subscriptions")return json(list(u.searchParams.get("customer")==="cus_PremiumQA"?[sub]:u.searchParams.get("customer")==="cus_StarterQA"?[starterSub]:[]));
   if(path==="/v1/customers"&&method==="POST"){const d=await form();return json({id:"cus_FreeQA",livemode:false,metadata:{stylemuse_user_id:d.get("metadata[stylemuse_user_id]")}})}
   if(path==="/v1/checkout/sessions"){
    if(method==="GET")return json(list(pending.has(u.searchParams.get("customer"))?[pending.get(u.searchParams.get("customer"))]:[]));
-   const d=await form();const session={id:"cs_test_mock",url:"https://checkout.stripe.com/c/pay/cs_test_mock",livemode:false,mode:"subscription",client_reference_id:d.get("client_reference_id")};pending.set(d.get("customer"),session);return json(session);
+   const d=await form();const session={id:"cs_test_mock",url:"https://checkout.stripe.com/c/pay/cs_test_mock",livemode:false,mode:"subscription",client_reference_id:d.get("client_reference_id"),metadata:{stylemuse_plan:d.get("metadata[stylemuse_plan]")}};pending.set(d.get("customer"),session);return json(session);
   }
   if(path==="/v1/billing_portal/sessions")return json({url:"https://billing.stripe.com/p/session/test_mock"});
   if(path.startsWith("/v1/billing_portal/configurations/"))return json({active:true,livemode:false,features:{subscription_cancel:{enabled:true}}});
-  if(path.startsWith("/v1/prices/"))return json({active:true,livemode:false,currency:"eur",unit_amount:799,recurring:{interval:"month"}});
+  if(path.startsWith("/v1/prices/"))return json({active:true,livemode:false,currency:"eur",unit_amount:path.endsWith(process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf")?200:799,recurring:{interval:"month",interval_count:1},tax_behavior:"inclusive"});
  }
  if(u.hostname==="api.openai.com"){
   if(path.startsWith("/v1/models/"))return json({id:path.split("/").pop(),object:"model"});
