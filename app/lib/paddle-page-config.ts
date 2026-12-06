@@ -1,7 +1,18 @@
 import "server-only";
 import {headers,cookies} from "next/headers";
 import type {Tier} from "./paddle-tiers";
-export function paddlePageConfig(){
+// Owner-approved EUR catalog amounts in minor units. Never used to render prices.
+const approvedAmounts={Starter:{month:"199",year:"1990"},Pro:{month:"799",year:"7990"},Advanced:{month:"1499",year:"14990"}} as const;
+async function verifiedPrice(id:string,name:Tier["name"],period:"month"|"year",key:string){
+ if(!id)return "";
+ try{
+ const r=await fetch("https://sandbox-api.paddle.com/prices/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+key},cache:"no-store",signal:AbortSignal.timeout(6000)});
+ if(!r.ok)return "";
+ const p=(await r.json()).data;
+ return p?.id===id&&p.status==="active"&&p.unit_price?.currency_code==="EUR"&&p.unit_price?.amount===approvedAmounts[name][period]&&p.billing_cycle?.interval===period&&p.billing_cycle?.frequency===1&&p.tax_mode==="internal"&&p.quantity?.minimum===1&&p.quantity?.maximum===1&&!p.trial_period?id:"";
+ }catch{return "";}
+}
+export async function paddlePageConfig(){
  const environment=process.env.PADDLE_ENVIRONMENT,token=process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN;
  if(environment!=="sandbox")throw Error("PADDLE_ENVIRONMENT must explicitly be sandbox. Live billing is disabled.");
  if(!token?.startsWith("test_"))throw Error("A sandbox client-side token is required.");
@@ -15,7 +26,13 @@ export function paddlePageConfig(){
  // Never let two different plans or periods silently reuse a price.
  const ids=tiers.flatMap(t=>Object.values(t.priceId)).filter(Boolean);
  if(new Set(ids).size!==ids.length)throw Error("Duplicate Paddle price IDs.");
- return {environment,token,tiers} as const;
+ const key=process.env.PADDLE_API_KEY;
+ if(!key?.includes("_sdbx"))throw Error("Sandbox catalog verification key required.");
+ const verified=await Promise.all(tiers.map(async tier=>{
+ const [month,year]=await Promise.all([verifiedPrice(tier.priceId.month,tier.name,"month",key),verifiedPrice(tier.priceId.year,tier.name,"year",key)]);
+ return {...tier,priceId:{month,year}};
+ }));
+ return {environment,token,tiers:verified} as const;
 }
 export async function paddleVisitor(){
  const country=(await headers()).get("x-vercel-ip-country")?.toUpperCase();
