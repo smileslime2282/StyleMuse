@@ -11,7 +11,7 @@ const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:
 const list=data=>({object:"list",data,has_more:false});
 const jpeg="/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDoaKKKzPUCiiigAooooAKKKKACiiigAooooA//2Q==";
 const sub={id:"sub_PremiumQA",customer:"cus_PremiumQA",livemode:false,status:"active",created:1796428800,metadata:{stylemuse_user_id:premium},items:{data:[{price:{id:"price_mock"}}]}};
-const starterSub={...sub,id:"sub_StarterQA",customer:"cus_StarterQA",metadata:{stylemuse_user_id:starter},items:{data:[{price:{id:process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf"}}]}};
+const starterSub={...sub,id:"sub_StarterQA",customer:"cus_StarterQA",metadata:{stylemuse_user_id:starter},items:{data:[{price:{id:process.env.STRIPE_STARTER_PRICE_ID||"price_1UjhsH93G5IAnBrzUGVGoPJJ"}}]}};
 const userFor=t=>accounts.get(t.replace(/^Bearer /,""));
 const getId=(u,k)=>String(u.searchParams.get(k)||"").replace(/^eq\./,"");
 globalThis.fetch=async function(input,init){
@@ -77,7 +77,7 @@ globalThis.fetch=async function(input,init){
   }
   if(path==="/v1/billing_portal/sessions")return json({url:"https://billing.stripe.com/p/session/test_mock"});
   if(path.startsWith("/v1/billing_portal/configurations/"))return json({active:true,livemode:false,features:{subscription_cancel:{enabled:true}}});
-  if(path.startsWith("/v1/prices/"))return json({active:true,livemode:false,currency:"eur",unit_amount:path.endsWith(process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf")?200:799,recurring:{interval:"month",interval_count:1},tax_behavior:"inclusive"});
+  if(path.startsWith("/v1/prices/"))return json({active:true,livemode:false,currency:"eur",unit_amount:path.endsWith(process.env.STRIPE_STARTER_PRICE_ID||"price_1UjhsH93G5IAnBrzUGVGoPJJ")?199:799,recurring:{interval:"month",interval_count:1},tax_behavior:"inclusive"});
  }
  if(u.hostname==="api.openai.com"){
   if(path.startsWith("/v1/models/"))return json({id:path.split("/").pop(),object:"model"});

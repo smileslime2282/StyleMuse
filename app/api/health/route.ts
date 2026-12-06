@@ -19,7 +19,7 @@ export async function GET(){
  check(sb&&role?sb+"/rest/v1/sm_looks?select=id&limit=0":undefined,{apikey:role||"",Authorization:"Bearer "+(role||"")}),
  check(sb&&role?sb+"/rest/v1/sm_billing_customer?select=customer_id&limit=0":undefined,{apikey:role||"",Authorization:"Bearer "+(role||"")}),
  check(stripe?.startsWith("sk_test_")?"https://api.stripe.com/v1/billing_portal/configurations/bpc_1Uj5V393G5IAnBrz1vvjozyW":undefined,{Authorization:"Bearer "+(stripe||"")},d=>d.active===true&&d.livemode===false&&d.features?.subscription_cancel?.enabled===true),
- check(stripe?.startsWith("sk_test_")&&starterPrice?"https://api.stripe.com/v1/prices/"+encodeURIComponent(starterPrice):undefined,{Authorization:"Bearer "+(stripe||"")},d=>d.active===true&&d.livemode===false&&d.currency==="eur"&&d.unit_amount===200&&d.recurring?.interval==="month")
+ check(stripe?.startsWith("sk_test_")&&starterPrice?"https://api.stripe.com/v1/prices/"+encodeURIComponent(starterPrice):undefined,{Authorization:"Bearer "+(stripe||"")},d=>d.active===true&&d.livemode===false&&d.currency==="eur"&&d.unit_amount===199&&d.recurring?.interval==="month")
  ]);
  return NextResponse.json({auth,quota,checkout,analysis,image,gallery,billing,portal,starterCheckout,liveBilling:false},{headers:{"Cache-Control":"no-store"}});
 }

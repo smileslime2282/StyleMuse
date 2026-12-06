@@ -57,7 +57,7 @@ try{
  customer=map[0].customer_id;assert.match(customer,/^cus_/);
  if(!checkoutFailed){const open=await stripe("checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"10"}));assert.equal(open.data.length,1);session=open.data[0].id;assert.equal(open.data[0].livemode,false);log("PASS actual Stripe Sandbox hosted checkout and duplicate protection");await stripe("checkout/sessions/"+session+"/expire","POST");session="";}
  // A separate Stripe API test subscription exercises entitlement without making a real charge.
- const starterPrice=process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf";
+ const starterPrice=process.env.STRIPE_STARTER_PRICE_ID||"price_1UjhsH93G5IAnBrzUGVGoPJJ";
  const payment=await stripe("payment_methods/pm_card_visa/attach","POST",{customer});
  const sub=await stripe("subscriptions","POST",{customer,"items[0][price]":starterPrice,default_payment_method:payment.id,payment_behavior:"error_if_incomplete","metadata[stylemuse_user_id]":userId});
  subscription=sub.id;assert.equal(sub.livemode,false);assert.equal(sub.status,"active");

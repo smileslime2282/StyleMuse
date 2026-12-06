@@ -14,6 +14,7 @@ const photoRequest=(path,cookie,consent=true)=>{
 };
 test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",async()=>{
  for(const path of ["/","/account","/account/reset","/pricing","/privacy","/looks","/robots.txt","/sitemap.xml","/manifest.webmanifest","/icon.svg","/app-icon/192","/app-icon/512"])assert.equal((await get(path)).status,200,path);
+ const pricingHtml=await (await get("/pricing")).text();assert.match(pricingHtml,/(?:€\s*1[.,]99|1[.,]99\s*€)/,"Starter pricing reflects EUR 1.99");
  const health=await (await get("/api/health")).json();
  assert.equal(health.liveBilling,false);for(const k of ["auth","quota","checkout","analysis","image","gallery","billing","portal"])assert.equal(health[k],true,k);
  assert.deepEqual(await (await get("/api/account")).json(),{user:null});
