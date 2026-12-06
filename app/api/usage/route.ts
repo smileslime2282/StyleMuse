@@ -1,5 +1,5 @@
 import {NextRequest,NextResponse} from "next/server";
-import {verifiedUser,subscriptions,membership,limits,noStore,error} from "../../lib/access";
+import {verifiedUser,subscriptions,membership,limits,planLimit,noStore,error} from "../../lib/access";
 export const dynamic="force-dynamic";
 export async function GET(req:NextRequest){
  try{
@@ -11,10 +11,10 @@ export async function GET(req:NextRequest){
  if(!response.ok)return error("Usage unavailable.",503);
  const rows=await response.json();
  if(!Array.isArray(rows))return error("Usage unavailable.",503);
- const plan=membership(subs),premium=plan==="premium";
+ const plan=membership(subs),premium=plan==="premium"||plan==="advanced";
  const active=subs.find((s:any)=>s.status==="active");
  const canManage=subs.length>0;
- const usage=Object.entries(limits).map(([feature,values])=>{const used=Number(rows.find((x:any)=>x.feature===feature)?.used||0),limit=plan==="none"?0:values[premium?1:0];return {feature,used,limit,remaining:Math.max(0,limit-used)};});
+ const usage=Object.entries(limits).map(([feature,values])=>{const used=Number(rows.find((x:any)=>x.feature===feature)?.used||0),limit=planLimit(feature as keyof typeof limits,plan);return {feature,used,limit,remaining:Math.max(0,limit-used)};});
  const now=new Date(),reset=new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth()+1,1));
  return NextResponse.json({plan,premium,usage,reset:reset.toISOString(),canManage,cancelScheduled:active?.cancel_at_period_end===true||Boolean(active?.cancel_at),billingMode:process.env.VERCEL_ENV==="preview"?"sandbox":"production"},{headers:noStore});
  }catch{return error("Usage unavailable.",503);}

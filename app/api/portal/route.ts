@@ -1,9 +1,16 @@
 import {NextRequest,NextResponse} from "next/server";
 import {trustedOrigin,verifiedUser,subscriptions,error} from "../../lib/access";
+import {paddleSelected,paddlePortal,PaddleFlowError} from "../../lib/paddle-billing";
 import {billingConfig,allowedBillingOrigin} from "../../lib/billing-config";
 export async function POST(req:NextRequest){
  try{
- const origin=trustedOrigin(req),c=billingConfig();
+ const origin=trustedOrigin(req);
+ if(paddleSelected()){
+ if(!origin)return error("Invalid request origin.",403);
+ const u=await verifiedUser(req);if(!u)return NextResponse.redirect(origin+"/account",303);
+ try{return NextResponse.redirect(await paddlePortal(u),303);}catch(e){return error(e instanceof PaddleFlowError?e.message:"Paddle portal unavailable.",503);}
+ }
+ const c=billingConfig();
  if(!c)return error("Billing is not enabled.",503);
  if(!origin||!allowedBillingOrigin(origin,c))return error("Invalid request origin.",403);
  const user=await verifiedUser(req);

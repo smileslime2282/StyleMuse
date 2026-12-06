@@ -13,6 +13,6 @@ export async function GET(req:NextRequest){
  fetch(url+"/rest/v1/sm_looks?"+new URLSearchParams({environment:"eq."+env,user_id:"eq."+user.id,select:"id,name,created_at",limit:"10"}),{headers,cache:"no-store"})
  ]);
  if(!usage.ok||!looks.ok)return error("Export temporarily unavailable.",503);
- return NextResponse.json({exportedAt:new Date().toISOString(),environment:env,account:{id:user.id,email:user.email},usage:await usage.json(),savedLooks:await looks.json(),note:"Download each image separately from My gallery. Browser-only images and Stripe payment records are not included."},{headers:{...noStore,"Content-Disposition":"attachment; filename=stylemuse-account.json"}});
+ return NextResponse.json({exportedAt:new Date().toISOString(),environment:env,account:{id:user.id,email:user.email},usage:await usage.json(),savedLooks:await looks.json(),note:"Download each image separately from My gallery. Browser-only images and payment-provider records are not included."},{headers:{...noStore,"Content-Disposition":"attachment; filename=stylemuse-account.json"}});
  }catch{return error("Export temporarily unavailable.",503);}
 }

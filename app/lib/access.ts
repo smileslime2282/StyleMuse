@@ -1,6 +1,7 @@
 import "server-only";
 import {NextRequest,NextResponse} from "next/server";
 import {billingConfig,stripeHeaders,allowedBillingOrigin} from "./billing-config";
+import {paddleSelected,paddleSubscriptions,paddleFulfillmentEnabled} from "./paddle-billing";
 export const noStore={"Cache-Control":"no-store"};
 export function error(message:string,status:number){return NextResponse.json({error:message},{status,headers:noStore});}
 export function trustedOrigin(req:NextRequest){
@@ -48,6 +49,7 @@ export async function billingCustomer(userId:string):Promise<string|null>{
  return typeof id==="string"&&/^cus_[A-Za-z0-9]+$/.test(id)?id:null;
 }
 export async function subscriptions(userId:string){
+ if(paddleSelected())return paddleSubscriptions(userId);
  const c=billingConfig();if(!c)return [];
  const {price,starterPrice}=c;
  const customer=await billingCustomer(userId);
@@ -84,26 +86,32 @@ export async function checkoutLease(userId:string,origin:string){
  if(typeof a?.attempt_id!=="string"||!allowedBillingOrigin(a.origin,c)||!Number.isFinite(Date.parse(a.expires_at)))throw Error("Invalid checkout attempt");
  return {id:a.attempt_id as string,origin:a.origin as string,expires:Math.floor(Date.parse(a.expires_at)/1000)};
 }
-export function membership(subs:any[]):"none"|"starter"|"premium"{
+export function membership(subs:any[]):"none"|"starter"|"premium"|"advanced"{
+ if(paddleSelected()){
+ if(!paddleFulfillmentEnabled())return "none";
+ const eligible=subs.filter(s=>s.provider==="paddle"&&s.status==="active"&&s.verifiedPaid===true);
+ return eligible.some(s=>s.paddlePlan==="advanced")?"advanced":eligible.some(s=>s.paddlePlan==="premium")?"premium":eligible.some(s=>s.paddlePlan==="starter")?"starter":"none";
+ }
  const c=billingConfig();if(!c)return "none";
  const has=(p:string)=>subs.some(s=>s.status==="active"&&s.items?.data?.some((i:any)=>i.price?.id===p));
  return has(c.price)?"premium":has(c.starterPrice)?"starter":"none";
 }
-export async function isPremium(userId:string){return membership(await subscriptions(userId))==="premium";}
+export async function isPremium(userId:string){return ["premium","advanced"].includes(membership(await subscriptions(userId)));}
 export const limits={analysis:[1,30,100],image:[1,8,20],chat:[3,100,200]} as const;
+export function planLimit(feature:keyof typeof limits,plan:ReturnType<typeof membership>){return plan==="none"?0:plan==="advanced"?{analysis:40,image:10,chat:120}[feature]:limits[feature][plan==="premium"?1:0];}
 export async function reserve(req:NextRequest,feature:keyof typeof limits):Promise<NextResponse|null>{
  try{
  if(!trustedOrigin(req))return error("Invalid request origin.",403);
  const user=await verifiedUser(req);
  if(!user)return error("Please sign in with a verified email first.",401);
  const plan=membership(await subscriptions(user.id));
- if(plan==="none")return error("Choose a paid Starter or Premium plan to use AI.",402);
- const premium=plan==="premium";
+ if(plan==="none")return error("Choose a verified paid plan to use AI.",402);
+
  const env=process.env.VERCEL_ENV==="preview"?"preview":"production";
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key)return error("AI access is not configured.",503);
  const limit=limits[feature];
- const res=await fetch(url+"/rest/v1/rpc/sm_reserve_usage",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_env:env,p_user:user.id,p_feature:feature,p_limit:limit[premium?1:0],p_global_limit:limit[2]}),cache:"no-store"});
+ const res=await fetch(url+"/rest/v1/rpc/sm_reserve_usage",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_env:env,p_user:user.id,p_feature:feature,p_limit:planLimit(feature,plan),p_global_limit:limit[2]}),cache:"no-store"});
  if(!res.ok)return error("AI access is temporarily unavailable.",503);
  if(await res.json()!==true)return error("Usage limit reached. Try again after the limit resets, or explore Premium.",429);
  return null;

@@ -21,7 +21,7 @@ export async function paddlePageConfig(){
  const tiers:Tier[]=[
  {name:"Starter",description:"Your first step toward a signature look.",features:["1 AI hairstyle analysis per month","1 realistic AI preview per month","3 AI stylist messages per month"],priceId:{month:price(process.env.PADDLE_STARTER_MONTH_PRICE_ID),year:price(process.env.PADDLE_STARTER_YEAR_PRICE_ID)}},
  {name:"Pro",description:"More freedom to explore your personal style.",features:["30 AI hairstyle analyses per month","8 realistic AI previews per month","100 AI stylist messages per month","Private cloud gallery"],priceId:{month:price(process.env.PADDLE_PRO_MONTH_PRICE_ID),year:price(process.env.PADDLE_PRO_YEAR_PRICE_ID)}},
- {name:"Advanced",description:"An expanded studio for frequent styling.",features:["Advanced plan benefits pending confirmation"],priceId:{month:price(process.env.PADDLE_ADVANCED_MONTH_PRICE_ID),year:price(process.env.PADDLE_ADVANCED_YEAR_PRICE_ID)}}
+ {name:"Advanced",description:"An expanded studio for frequent styling.",features:["40 AI hairstyle analyses per month","10 realistic AI previews per month","120 AI stylist messages per month","Private cloud gallery"],priceId:{month:price(process.env.PADDLE_ADVANCED_MONTH_PRICE_ID),year:price(process.env.PADDLE_ADVANCED_YEAR_PRICE_ID)}}
  ];
  // Never let two different plans or periods silently reuse a price.
  const ids=tiers.flatMap(t=>Object.values(t.priceId)).filter(Boolean);

@@ -1,8 +1,10 @@
 import {NextRequest,NextResponse} from "next/server";
 import {trustedOrigin,verifiedUser,subscriptions,error,ensureBillingCustomer,checkoutLease} from "../../lib/access";
+import {paddleSelected} from "../../lib/paddle-billing";
 import {billingConfig,stripeHeaders,allowedBillingOrigin} from "../../lib/billing-config";
 export const runtime="nodejs";
 export async function POST(req:NextRequest){
+ if(paddleSelected())return error("Use Paddle checkout on the pricing page.",409);
  const c=billingConfig();if(!c)return error("Checkout is not enabled.",503);
 
  const origin=trustedOrigin(req);if(!origin||!allowedBillingOrigin(origin,c))return error("Invalid request origin.",403);

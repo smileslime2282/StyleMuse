@@ -1,10 +1,11 @@
 import {NextResponse} from "next/server";
+import {paddleFulfillmentEnabled} from "../../../lib/paddle-billing";
 import {createHmac,timingSafeEqual} from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const events=new Set(["transaction.canceled","transaction.completed","transaction.past_due","transaction.payment_failed","subscription.activated","subscription.canceled","subscription.created","subscription.past_due","subscription.paused","subscription.resumed","subscription.updated","adjustment.created","adjustment.updated"]);
 const reply=(status:number,body:object)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function GET(){if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});return reply(200,{receiptEndpoint:true,signatureConfigured:!!process.env.PADDLE_WEBHOOK_SECRET,fulfillmentEnabled:false});}
+export async function GET(){if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});return reply(200,{receiptEndpoint:true,signatureConfigured:!!process.env.PADDLE_WEBHOOK_SECRET,fulfillmentEnabled:paddleFulfillmentEnabled()});}
 export async function POST(req:Request){
  if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});
  const secret=process.env.PADDLE_WEBHOOK_SECRET,url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
