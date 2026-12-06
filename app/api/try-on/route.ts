@@ -1,6 +1,7 @@
 import OpenAI, { toFile } from "openai";
 import { NextRequest, NextResponse } from "next/server";
 
+import {logAiUsage} from "../../lib/ai-usage";
 import {reserve,trustedOrigin,error} from "../../lib/access";
 export const runtime = "nodejs";
 export const maxDuration = 120;
@@ -84,6 +85,7 @@ export async function POST(req: NextRequest) {
       Make a precise photographic edit, not a new portrait. Change only the hair necessary for the requested haircut or styling. Keep the same person, facial geometry, eyes, brows, nose, lips, ears, skin texture, expression, facial hair, head position, camera perspective, clothing and background. Do not retouch or beautify. Keep the original framing and relative feature positions so the before/after comparison aligns.\n      Reconstruct the visible hairline with irregular fine strands and baby hairs; believable scalp exposure and roots, natural parting, directional growth, volume and individual strand variation appropriate to the hair type. For fades or short cuts use realistic smooth clipper transitions and scalp texture. Avoid plastic gloss, painted strands, excessive smoothing, floating hair, wigs and hard cutout borders. Match scene lighting, shadows, color temperature and depth of field. Retain the natural hair color unless the style explicitly requests a color change. If hair length is reduced, reveal the surrounding background naturally.\n      Keep the result plausible for a real salon visit and preserve the original photographic style. No text, new accessories, or unrelated edits.`,
     });
 
+    logAiUsage("image",process.env.OPENAI_IMAGE_MODEL||"gpt-image-2",result.usage,process.env.STYLEMUSE_IMAGE_QUALITY==="medium"?"medium":"high");
     const image = result.data?.[0]?.b64_json;
 
     if (!image) {

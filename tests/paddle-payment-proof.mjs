@@ -1,0 +1,32 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+const js=ts.transpileModule(readFileSync(new URL("../app/lib/paddle-payment-proof.ts",import.meta.url),"utf8"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText;
+const {activePaid,paidTransaction}=await import("data:text/javascript;base64,"+Buffer.from(js).toString("base64"));
+const id=(p,n)=>p+"_"+String(n).padStart(26,"0"),row={price_id:id("pri",1),customer_id:id("ctm",1),transaction_id:id("txn",1)};
+const initialStart="2026-10-01T00:00:00Z",initialEnd="2026-11-01T00:00:00Z",end="2026-12-01T00:00:00Z",now=Date.parse("2026-11-15T00:00:00Z");
+const items=[{price:{id:row.price_id},quantity:1}];
+const initial={id:row.transaction_id,customer_id:row.customer_id,subscription_id:id("sub",1),collection_mode:"automatic",status:"completed",items,billing_period:null,billed_at:initialStart,created_at:initialStart,updated_at:initialStart,details:{totals:{grand_total:"199",balance:"0"}},payments:[{status:"captured",amount:"199"}]};
+const sub={id:initial.subscription_id,customer_id:row.customer_id,status:"active",items,current_billing_period:{starts_at:initialEnd,ends_at:end}};
+const renewal={...initial,id:id("txn",2),billing_period:{starts_at:initialEnd,ends_at:end},billed_at:initialEnd,created_at:initialEnd};
+const provider=(list,record)=>async(path)=>path.startsWith("/transactions?")?list:record;
+test("renewal must have exact current paid period, verified ownership and captured payment",async()=>{
+ assert.equal(await activePaid(row,initial,sub,provider([renewal],renewal),now),true);
+ assert.equal(await activePaid(row,initial,sub,provider([],null),now),false);
+ assert.equal(await activePaid(row,initial,sub,provider([renewal],{...renewal,billing_period:{starts_at:initialStart,ends_at:initialEnd}}),now),false);
+ assert.equal(await activePaid(row,initial,sub,provider([renewal],{...renewal,customer_id:id("ctm",3)}),now),false);
+ assert.equal(await activePaid(row,initial,sub,provider([renewal],{...renewal,adjustments:[{action:"refund",status:"approved"}]}),now),false);
+ assert.equal(await activePaid(row,{...initial,updated_at:initialEnd},sub,provider([],null),now),false,"updated timestamp is not payment evidence");
+ assert.equal(await activePaid(row,initial,{...sub,status:"past_due"},provider([renewal],renewal),now),false);
+ assert.equal(await activePaid(row,initial,{...sub,items:[{price:{id:id("pri",2)},quantity:1}]},provider([renewal],renewal),now),false);
+ assert.equal(await activePaid(row,initial,{...sub,current_billing_period:{starts_at:end,ends_at:"2027-01-01T00:00:00Z"}},provider([renewal],renewal),now),false);
+});
+test("captured amount, zero balance and adverse adjustments are required",()=>{
+ assert.equal(paidTransaction(initial),true);
+ assert.equal(paidTransaction({...initial,payments:[{status:"captured",amount:"198"}]}),false);
+ assert.equal(paidTransaction({...initial,payments:[{status:"authorized",amount:"199"}]}),false);
+ assert.equal(paidTransaction({...initial,details:{totals:{grand_total:"199",balance:"1"}}}),false);
+ assert.equal(paidTransaction({...initial,adjustments:[{action:"chargeback_warning",status:"pending_approval"}]}),false);
+ assert.equal(paidTransaction({...initial,adjustments:[{action:"refund",status:"rejected"}]}),true);
+});

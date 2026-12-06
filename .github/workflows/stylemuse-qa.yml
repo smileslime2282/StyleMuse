@@ -36,6 +36,8 @@ jobs:
         run: |
           npm install --no-save --package-lock=false playwright@1.65.2
           npx playwright install --with-deps chromium
+      - name: Payment proof unit checks
+        run: node --test tests/paddle-payment-proof.mjs
       - name: Build
         run: npm run build
       - name: Isolated API integration checks

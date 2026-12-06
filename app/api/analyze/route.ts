@@ -1,6 +1,7 @@
 import OpenAI from "openai";
 import { NextRequest, NextResponse } from "next/server";
 
+import {logAiUsage} from "../../lib/ai-usage";
 import {reserve,trustedOrigin,error} from "../../lib/access";
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -46,6 +47,7 @@ export async function POST(req: NextRequest) {
         ]
       }]
     });
+    logAiUsage("analysis",response.model||process.env.OPENAI_MODEL||"gpt-4.1-mini",response.usage);
     const text = response.output_text || "";
     const cleaned = text.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "");
     const parsed = JSON.parse(cleaned);
