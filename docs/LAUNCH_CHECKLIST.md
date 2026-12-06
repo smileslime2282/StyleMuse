@@ -65,3 +65,5 @@ The main production domain remains unchanged; the old public deployment does not
 - Starter changed from EUR 2.00 to EUR 1.99/month by owner request. New tax-inclusive Stripe sandbox recurring price: price_1UjhsH93G5IAnBrzUGVGoPJJ. Premium remains EUR 7.99/month. No live price or billing switch changed. Prior hosted Checkout tax error remains an independent release blocker.
 
 - Exact price commit a76a47c01d94c1ed33231ef2277421b79934be31 passed CI 47670496167 and hosted preview dpl_4qwyB3g9RPp73h95vYHSSbgrJQTZ. All nine health probes true; live billing disabled. Added opt-in checkout-only test to isolate Stripe regression without consuming additional AI credits. The test only runs with standard Stripe sandbox preview keys.
+
+- Checkout-only investigation identified the actual Stripe sandbox error: Managed Payments was enabled by account default, and the product lacked an eligible product tax code. Standard sandbox Checkout now explicitly opts out per session; the guarded live Managed Payments path still opts in and remains disabled. No product tax classification or real tax/account setting changed. Retest exact code before release.

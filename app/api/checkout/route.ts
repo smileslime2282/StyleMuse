@@ -30,7 +30,8 @@ export async function POST(req:NextRequest){
  // Stripe minimum expiry is 30 minutes. Reuse an idempotency key for all concurrent requests.
  if(lease.expires-Math.floor(Date.now()/1000)<1800)return error("An earlier checkout is still reserved. Try again after it expires.",409);
  const body=new URLSearchParams({mode:"subscription",customer,client_reference_id:user.id,"metadata[stylemuse_plan]":plan,"subscription_data[metadata][stylemuse_user_id]":user.id,"line_items[0][price]":price,"line_items[0][quantity]":"1",success_url:lease.origin+"/account?checkout=success",cancel_url:lease.origin+"/pricing",expires_at:String(lease.expires)});
- if(c.managed)body.set("managed_payments[enabled]","true");
+ // Explicitly opt out for standard sandbox: account defaults may otherwise enable Managed Payments.
+ body.set("managed_payments[enabled]",c.managed?"true":"false");
  stage="stripe_session_create";const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{method:"POST",headers:{...headers,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"stylemuse-"+c.environment+"-"+lease.id},body,cache:"no-store"});
  const session=await response.json();
  if(!response.ok||session.livemode!==c.live||typeof session.url!=="string"||!session.url.startsWith("https://checkout.stripe.com/")){fail(stage,response.status,session.error,lease.expires-Math.floor(Date.now()/1000));return error("Could not start checkout.",502);}

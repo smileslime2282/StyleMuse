@@ -73,7 +73,7 @@ globalThis.fetch=async function(input,init){
   if(path==="/v1/customers"&&method==="POST"){const d=await form();return json({id:"cus_FreeQA",livemode:false,metadata:{stylemuse_user_id:d.get("metadata[stylemuse_user_id]")}})}
   if(path==="/v1/checkout/sessions"){
    if(method==="GET")return json(list(pending.has(u.searchParams.get("customer"))?[pending.get(u.searchParams.get("customer"))]:[]));
-   const d=await form();const session={id:"cs_test_mock",url:"https://checkout.stripe.com/c/pay/cs_test_mock",livemode:false,mode:"subscription",client_reference_id:d.get("client_reference_id"),metadata:{stylemuse_plan:d.get("metadata[stylemuse_plan]")}};pending.set(d.get("customer"),session);return json(session);
+   const d=await form();if(d.get("managed_payments[enabled]")!=="false")return json({error:{type:"invalid_request_error"}},400);const session={id:"cs_test_mock",url:"https://checkout.stripe.com/c/pay/cs_test_mock",livemode:false,mode:"subscription",client_reference_id:d.get("client_reference_id"),metadata:{stylemuse_plan:d.get("metadata[stylemuse_plan]")}};pending.set(d.get("customer"),session);return json(session);
   }
   if(path==="/v1/billing_portal/sessions")return json({url:"https://billing.stripe.com/p/session/test_mock"});
   if(path.startsWith("/v1/billing_portal/configurations/"))return json({active:true,livemode:false,features:{subscription_cancel:{enabled:true}}});
