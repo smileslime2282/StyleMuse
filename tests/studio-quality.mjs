@@ -1,0 +1,11 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import ts from "typescript";
+const load=async path=>import("data:text/javascript;base64,"+Buffer.from(ts.transpileModule(readFileSync(path,"utf8"),{compilerOptions:{module:ts.ModuleKind.ESNext,target:ts.ScriptTarget.ES2022}}).outputText).toString("base64"));
+const {validatedHairPlan}=await load("app/lib/analysis-result.ts");
+const {jpegDimensions}=await load("app/lib/jpeg.ts");
+const {smoothAnchor}=await load("app/lib/mirror-motion.ts");
+test("analysis rejects missing, empty, oversized and invalid results",()=>{const p={hairstyle:"Textured crop",summary:"A short textured look",why:"Fits styling time",steps:["Prepare","Style"],tools:["Comb"],salon_request:"Short textured crop"};assert.deepEqual(validatedHairPlan(p),p);assert.equal(validatedHairPlan({...p,steps:[]}),null);assert.equal(validatedHairPlan({...p,summary:" "}),null);assert.equal(validatedHairPlan({...p,hairstyle:"x".repeat(301)}),null);assert.equal(validatedHairPlan({...p,tools:[{}]}),null);});
+test("JPEG structural and dimension guard",()=>{const b=Buffer.from([255,216,255,192,0,11,8,0,40,0,32,1,1,17,0,255,217]);assert.deepEqual(jpegDimensions(b),{width:32,height:40});assert.equal(jpegDimensions(Buffer.from([255,216,255,217])),null);const big=Buffer.from(b);big[7]=255;assert.equal(jpegDimensions(big),null);});
+test("pose smoothing responds to motion, reduces jitter and resets after interruption",()=>{const p={x:100,y:100,width:80,height:120,roll:3.13,yaw:0,pitch:0},n={...p,x:102,roll:-3.13};const a=smoothAnchor(p,n,42);assert.ok(a.x>100&&a.x<102);assert.ok(Math.abs(a.roll-3.13)<.1);assert.deepEqual(smoothAnchor(p,n,500),n);assert.ok(smoothAnchor(p,{...n,x:130},42).x>120);});

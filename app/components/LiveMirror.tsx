@@ -1,6 +1,7 @@
 "use client";
 import {useEffect,useRef,useState} from "react";
 import type {FaceLandmarker,ImageSegmenter,NormalizedLandmark} from "@mediapipe/tasks-vision";
+import {smoothAnchor} from "../lib/mirror-motion";
 import {createHairProjection} from "../lib/hair-projection";
 import {mirrorText} from "../lib/mirror-locale";
 
@@ -10,7 +11,7 @@ function anchor(points:NormalizedLandmark[],w:number,h:number){
  if(!a||!b||!nose||!chin||!forehead)return null;
  const x=(a.x+b.x)*w/2,y=(a.y+b.y)*h/2,dx=(b.x-a.x)*w,dy=(b.y-a.y)*h;
  const width=Math.hypot(dx,dy),height=Math.hypot((chin.x-forehead.x)*w,(chin.y-forehead.y)*h);
- if(width<12||height<20)return null;
+ if(![x,y,width,height,chin.z,forehead.z].every(Number.isFinite)||width<12||height<20)return null;
  return {x,y,width,height,roll:Math.atan2(dy,dx),yaw:Math.max(-1,Math.min(1,((nose.x*w-x)*dx+(nose.y*h-y)*dy)/(width*width)*2)),pitch:Math.max(-1,Math.min(1,(chin.z-forehead.z)*w/height))};
 }
 type Anchor=NonNullable<ReturnType<typeof anchor>>;
@@ -25,6 +26,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  const frame=useRef(0),generation=useRef(0);
  const [active,A]=useState(false),[loading,L]=useState(false),[error,E]=useState(""),[tracking,T]=useState(false),[showHair,S]=useState(true);
  const showRef=useRef(true);
+ const [opacity,setOpacity]=useState(100);
  const [spatial,setSpatial]=useState(false);
  const pick=(en:string,sr:string,de:string)=>mirrorText(lang,en,sr,de);
  function release(){
@@ -85,21 +87,22 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
    try{if(meshCanvas.current)projection.current=createHairProjection(meshCanvas.current,portrait,base);}catch{projection.current=null;}
    setSpatial(Boolean(projection.current));
    A(true);L(false);
-   let last=-1,previous:Anchor|null=null,lastTracked=false;
+   let last=-1,lastDetect=0,previousTime=0,previous:Anchor|null=null,lastTracked=false;
    const loop=(now:number)=>{
     if(!current())return;
     try{
-     if(v.readyState>=2&&v.currentTime!==last){
+     if(v.readyState>=2&&v.currentTime!==last&&now-lastDetect>=42){
+      lastDetect=now;
       last=v.currentTime;const vw=v.videoWidth,vh=v.videoHeight;
       if(c.width!==vw||c.height!==vh){c.width=vw;c.height=vh;}
       ctx.clearRect(0,0,vw,vh);projection.current?.clear();
       const points=f.detectForVideo(v,now).faceLandmarks[0],p=points&&anchor(points,vw,vh);
-      const visible=Boolean(p&&Math.abs(p.yaw-base.yaw)<0.45);
+      const visible=Boolean(p&&Math.abs(p.yaw-base.yaw)<(lastTracked?.48:.40)&&Math.abs(p.pitch-base.pitch)<.38);
       if(visible!==lastTracked){lastTracked=visible;T(visible);}
       if(p&&visible){
        if(projection.current&&meshCanvas.current?.getContext("webgl")?.isContextLost()){projection.current.close();projection.current=null;setSpatial(false);}
-       const a=previous?{x:previous.x*.25+p.x*.75,y:previous.y*.25+p.y*.75,width:previous.width*.25+p.width*.75,height:previous.height*.25+p.height*.75,roll:previous.roll+Math.atan2(Math.sin(p.roll-previous.roll),Math.cos(p.roll-previous.roll))*.6,yaw:previous.yaw*.4+p.yaw*.6,pitch:previous.pitch*.4+p.pitch*.6}:p;
-       previous=a;
+       const a=smoothAnchor(previous,p,now-previousTime);
+       previous=a;previousTime=now;
        if(showRef.current&&projection.current){projection.current.draw(a,vw,vh);}
        else if(showRef.current){
         ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.roll);ctx.scale(a.width/base.width,a.height/base.height);ctx.rotate(-base.roll);
@@ -116,11 +119,12 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  }
  return <section className="mirrorPanel"><div className="eyebrow">STYLEMUSE LAB · AR BETA</div><h3>{pick("See your look in motion","Pogledaj frizuru u pokretu","Dein Look in Bewegung")}</h3>
  <p className="privacy">{pick("Live camera preview uses the hair texture from your AI image and follows your face. Supported devices project it onto a curved 3D surface. Front and small side angles only; experimental AR, not a full 3D reconstruction. Your original hair may remain visible.","Kamera koristi teksturu kose sa AI slike i prati lice. Na podržanim uređajima projektuje je na zakrivljenu 3D površinu. Prikaz radi spreda i pod manjim uglovima; eksperimentalni AR, ne kompletan 3D model. Tvoja postojeća kosa može ostati vidljiva.","Die Kamera nutzt die Haartextur aus deinem KI-Bild und folgt deinem Gesicht. Unterstützte Geräte projizieren sie auf eine gekrümmte 3D-Fläche. Nur frontal und bei kleinen Drehungen; experimentelle AR, kein vollständiges 3D-Modell. Dein eigenes Haar kann sichtbar bleiben.")}</p>
- <div className="mirrorStage" hidden={!active&&!loading}><video ref={video} muted playsInline autoPlay/><canvas ref={canvas} hidden={spatial}/><canvas ref={meshCanvas} hidden={!spatial}/></div>
+ <div className="mirrorStage" hidden={!active&&!loading}><video ref={video} muted playsInline autoPlay/><canvas ref={canvas} hidden={spatial} style={{opacity:opacity/100}}/><canvas ref={meshCanvas} hidden={!spatial} style={{opacity:opacity/100}}/></div>
  {loading&&<p role="status">{pick("Preparing hair texture and face tracking…","Pripremam teksturu kose i praćenje lica…","Haartextur und Tracking werden vorbereitet…")}</p>}
  {active&&<p role="status" className="privacy">{tracking?pick("Tracking active","Praćenje aktivno","Tracking aktiv"):pick("Face the camera and turn only slightly.","Pogledaj pravo u kameru i blago okreni glavu.","Schau in die Kamera und drehe den Kopf nur leicht.")}</p>}
  <div className="lookActions">{active||loading?<button type="button" className="secondary" onClick={stop}>{pick("Stop camera","Isključi kameru","Kamera stoppen")}</button>:<button type="button" className="secondary" onClick={()=>void start()}>{pick("Start live camera","Pokreni kameru uživo","Live-Kamera starten")}</button>}
  {active&&<button type="button" className="secondary" aria-pressed={showHair} onClick={()=>{showRef.current=!showRef.current;S(showRef.current)}}>{showHair?pick("Show original","Prikaži original","Original anzeigen"):pick("Show hairstyle","Prikaži frizuru","Frisur anzeigen")}</button>}</div>
+ {active&&<label className="mirrorOpacity">{pick("Hair overlay intensity","Jačina prikaza frizure","Stärke der Haarüberlagerung")} <input type="range" min={0} max={100} value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/><span>{opacity}%</span></label>}
  {error&&<p className="error" role="alert">{error}</p>}
  <p className="privacy">{pick("Camera frames are processed on your device. Tracking models download from Google and jsDelivr. No additional image credit is used.","Kadrovi kamere obrađuju se na tvom uređaju. Modeli se preuzimaju sa Google-a i jsDelivr-a. Ne troši dodatni kredit za sliku.","Kamerabilder werden lokal verarbeitet. Modelle werden von Google und jsDelivr geladen. Kein zusätzliches Bildkontingent.")}</p></section>
 }

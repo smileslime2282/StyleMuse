@@ -1,4 +1,5 @@
  "use client";
+import {studioText,styleName} from "./lib/studio-polish-locale";
 import LegalLinks from "./components/LegalLinks";
 import {getLabels} from "./lib/locale";
 import {studioKeys,westernStudioRows} from "./lib/studio-west";
@@ -60,6 +61,9 @@ export default function Home(){
 const [tryOnImage,setTryOnImage]=useState("");
 const [previewStyle,setPreviewStyle]=useState("");
 const [automaticPreview,setAutomaticPreview]=useState(true);
+const [copyNotice,setCopyNotice]=useState("");
+const chatScroll=useRef<HTMLDivElement>(null);
+const workLock=useRef(false),imageLock=useRef(false),chatLock=useRef(false);
 const [alternative,setAlternative]=useState("Soft waves");
 const [split,setSplit]=useState(50);
 const [comparisonMode,setComparisonMode]=useState(false);
@@ -90,6 +94,8 @@ const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const ui=getLabels(lang);
  const action=(en:string)=>actionText(lang,en);
+ const polish=(en:string)=>studioText(lang,en);
+ useEffect(()=>{if(chatOpen&&chatScroll.current)chatScroll.current.scrollTop=chatScroll.current.scrollHeight;},[chatOpen,chatMessages,chatBusy]);
  const credit=(en:string)=>creditText(lang,en);
  const allowed=(feature:string)=>!!credits&&credits.plan!=="none"&&(credits.remaining[feature]||0)>0;
  function creditIssue(feature:string){return !credits?credit("Credits temporarily unavailable. Try refreshing."):credits.plan==="none"?credit("Choose a plan to use AI."):credit(feature==="analysis"?"No analysis credits left this month.":feature==="image"?"No image credits left this month.":"No stylist messages left this month.");}
@@ -97,21 +103,21 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
  const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:(westernStudioRows[lang]||otherStudioRows[lang])?.[studioKeys.indexOf(en)]||en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
  useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
- function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError(polish("Choose a JPEG, PNG or WebP photo."));return;}if(f.size>20*1024*1024){setError(polish("Choose a photo under 20 MB."));return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
  function clearPhoto(){if(busy||tryOnBusy||cloudSaving||localSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
  function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
  
  const labels:any={texture:[t.unknown,t.straight,t.wavy,t.curly,t.coily],density:[t.unknown,t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.unknown,t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
  const options:any={texture:["Not sure","Straight","Wavy","Curly","Coily"],density:["Not sure","Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Not sure","Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
  async function analyze(){
-  if(busy||tryOnBusy||cloudSaving||localSaving)return;
+  if(workLock.current||imageLock.current||busy||tryOnBusy||cloudSaving||localSaving)return;
   const requested=styleMode==="custom"?desired.trim():"";
   if(styleMode==="custom"&&!requested)return;
-  if(signedIn!==true){setError("Sign in with a verified email first.");return;}
+  if(signedIn!==true){setError(polish("Sign in with a verified email first."));return;}
   if(!allowed("analysis")){setError(creditIssue("analysis"));return;}
-  if(!consent){setError("Please confirm permission to process your photo.");return;}
-  if(!photo){setError("Please upload a photo first.");return;}
-  setBusy(true);setError("");setLastPreviewRequest(null);setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
+  if(!consent){setError(polish("Please confirm permission to process your photo."));return;}
+  if(!photo){setError(polish("Please upload a photo first."));return;}
+  workLock.current=true;setBusy(true);setError("");setCopyNotice("");setLastPreviewRequest(null);setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
     const compressed = await compressPhoto(photo,1400,0.8,1800000);
     const fd=new FormData();
@@ -126,18 +132,18 @@ const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:s
     setResultMode(styleMode);setResultRequest(requested);setResultProfile({...form});setResult(data);
     if(automaticPreview&&allowed("image"))void tryOn(data.hairstyle,requested,form);
   }catch(e:any){
-    setError(e.message||t.error);
+    setError(polish(e.message||t.error));
   }finally{
-    setBusy(false);void refreshCredits();
+    workLock.current=false;setBusy(false);void refreshCredits();
   }
 }
 async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride?"":resultRequest,hairProfile=resultProfile||form){
   const hairstyle=hairstyleOverride||result?.hairstyle;
-  if(!photo||!hairstyle||!consent||signedIn!==true||tryOnBusy)return;
+  if(!photo||!hairstyle||!consent||signedIn!==true||tryOnBusy||imageLock.current)return;
   if(!allowed("image")){setTryOnError(creditIssue("image"));return;}
 
   setLastPreviewRequest({hairstyle,requested,hairProfile:{...hairProfile}});
-  setTryOnBusy(true);
+  imageLock.current=true;setTryOnBusy(true);
   setTryOnError("");
   setSaveNotice("");
   // Retain the last successful preview while generating a different look.
@@ -173,9 +179,9 @@ async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride?"":re
     setSplit(50);
 
   }catch(e:any){
-    setTryOnError(e.message||"Virtual Try-On failed.");
+    setTryOnError(polish(e.message||"Virtual Try-On failed."));
   }finally{
-    setTryOnBusy(false);void refreshCredits();
+    imageLock.current=false;setTryOnBusy(false);void refreshCredits();
   }
 }
 
@@ -183,7 +189,7 @@ async function sendChat(e?:any){
   e?.preventDefault();
 
   const message=chatInput.trim();
-  if(!message||chatBusy)return;
+  if(!message||chatBusy||chatLock.current)return;
   if(signedIn!==true){setChatMessages([{role:"assistant",content:"Please sign in with a verified email to chat."}]);return;}
 
   if(!allowed("chat")){setChatMessages(m=>[...m,{role:"assistant",content:creditIssue("chat")}]);return;}
@@ -194,7 +200,7 @@ async function sendChat(e?:any){
 
   setChatMessages(next);
   setChatInput("");
-  setChatBusy(true);
+  chatLock.current=true;setChatBusy(true);
 
   try{
     const res=await authenticatedFetch("/api/chat",{
@@ -225,7 +231,7 @@ async function sendChat(e?:any){
       }
     ]);
   }finally{
-    setChatBusy(false);void refreshCredits();
+    chatLock.current=false;setChatBusy(false);void refreshCredits();
   }
 }
  
@@ -236,7 +242,7 @@ async function sendChat(e?:any){
    <div className="formPanel"><div className="uploadBox"><div className="profileHeading"><span className="eyebrow">{pick("01 · YOUR PHOTO","01 · TVOJA FOTOGRAFIJA","01 · DEIN FOTO")}</span><h3>{pick("Start with a selfie","Započni selfijem","Starte mit einem Selfie")}</h3></div><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
    <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
 <label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving||localSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving||localSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">{pick("Face the camera, keep your hair visible and use even lighting.","Gledaj pravo u kameru, neka kosa bude vidljiva i svetlo ravnomerno.","Schau in die Kamera, zeige dein Haar und nutze gleichmäßiges Licht.")}</p><p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>{action("Remove photo")}</button>}</div>
-    <div className="fields"><div className="profileHeading full"><span className="eyebrow">{pick("02 · YOUR HAIR PROFILE","02 · PROFIL KOSE","02 · DEIN HAARPROFIL")}</span><h3>{pick("A few quick choices","Nekoliko brzih izbora","Ein paar schnelle Angaben")}</h3><p>{pick("Choose what you know. If you’re unsure, leave it to the AI to estimate from your photo.","Izaberi ono što znaš. Ako nisi siguran/na, AI će pokušati da proceni sa fotografije.","Wähle, was du weißt. Wenn du unsicher bist, schätzt die KI anhand deines Fotos.")}</p></div>{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select aria-label={t[key]} disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}<div className="customBrief full"><div className="eyebrow">{pick("03 · YOUR VISION","03 · TVOJA IDEJA","03 · DEIN WUNSCHLOOK")}</div><h3>{pick("A new look, your way","Nova frizura po tvojoj meri","Ein neuer Look nach deinem Wunsch")}</h3><div className="styleChoices" role="group" aria-label={pick("Hairstyle choice","Izbor frizure","Frisurenwahl")}><button type="button" className="styleChoice" aria-label={pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")} aria-pressed={styleMode==="auto"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("auto");setError("");}}><span aria-hidden="true">✦</span><span><strong>{pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")}</strong><small>{pick("A personal recommendation based on your photo, hair and routine.","Lična preporuka prema fotografiji, kosi i tvojoj rutini.","Persönliche Empfehlung anhand deines Fotos, deiner Haare und Routine.")}</small></span><span aria-hidden="true">{styleMode==="auto"?"✓":"○"}</span></button><button type="button" className="styleChoice" aria-label={pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")} aria-pressed={styleMode==="custom"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("custom");setError("");}}><span aria-hidden="true">✎</span><span><strong>{pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")}</strong><small>{pick("Choose a preset or describe your dream hairstyle.","Izaberi predlog ili opiši željenu frizuru.","Wähle einen Stil oder beschreibe deine Wunschfrisur.")}</small></span><span aria-hidden="true">{styleMode==="custom"?"✓":"○"}</span></button></div>{styleMode==="custom"&&<><label className="field">{pick("Desired hairstyle","Željena frizura","Wunschfrisur")}<textarea rows={3} maxLength={400} value={desired} disabled={busy||tryOnBusy} onChange={e=>setDesired(e.target.value)} placeholder={pick("e.g. low taper fade, textured top, keep natural dark color","Npr. low taper fade, tekstura gore, prirodna tamna boja","z. B. Low Taper Fade, Struktur oben, natürliche dunkle Farbe")}/></label><div className="suggestionChips">{["Low taper fade","Textured crop","Middle part","Buzz cut","Curtain bangs","Soft layers","Curly bob","Sleek bob"].map(style=><button type="button" className="secondary" key={style} aria-pressed={desired===style} disabled={busy||tryOnBusy} onClick={()=>setDesired(desired===style?"":style)}>{style}</button>)}</div></>}<p className="privacy">{pick("A complete plan with a preview uses one analysis and one image credit.","Kompletan plan sa slikom troši jedan kredit za analizu i jedan za sliku.","Ein Plan mit Vorschau verbraucht eine Analyse und ein Bildkontingent.")}</p></div>
+    <div className="fields"><div className="profileHeading full"><span className="eyebrow">{pick("02 · YOUR HAIR PROFILE","02 · PROFIL KOSE","02 · DEIN HAARPROFIL")}</span><h3>{pick("A few quick choices","Nekoliko brzih izbora","Ein paar schnelle Angaben")}</h3><p>{pick("Choose what you know. If you’re unsure, leave it to the AI to estimate from your photo.","Izaberi ono što znaš. Ako nisi siguran/na, AI će pokušati da proceni sa fotografije.","Wähle, was du weißt. Wenn du unsicher bist, schätzt die KI anhand deines Fotos.")}</p></div>{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select aria-label={t[key]} disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}<div className="customBrief full"><div className="eyebrow">{pick("03 · YOUR VISION","03 · TVOJA IDEJA","03 · DEIN WUNSCHLOOK")}</div><h3>{pick("A new look, your way","Nova frizura po tvojoj meri","Ein neuer Look nach deinem Wunsch")}</h3><div className="styleChoices" role="group" aria-label={pick("Hairstyle choice","Izbor frizure","Frisurenwahl")}><button type="button" className="styleChoice" aria-label={pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")} aria-pressed={styleMode==="auto"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("auto");setError("");}}><span aria-hidden="true">✦</span><span><strong>{pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")}</strong><small>{pick("A personal recommendation based on your photo, hair and routine.","Lična preporuka prema fotografiji, kosi i tvojoj rutini.","Persönliche Empfehlung anhand deines Fotos, deiner Haare und Routine.")}</small></span><span aria-hidden="true">{styleMode==="auto"?"✓":"○"}</span></button><button type="button" className="styleChoice" aria-label={pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")} aria-pressed={styleMode==="custom"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("custom");setError("");}}><span aria-hidden="true">✎</span><span><strong>{pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")}</strong><small>{pick("Choose a preset or describe your dream hairstyle.","Izaberi predlog ili opiši željenu frizuru.","Wähle einen Stil oder beschreibe deine Wunschfrisur.")}</small></span><span aria-hidden="true">{styleMode==="custom"?"✓":"○"}</span></button></div>{styleMode==="custom"&&<><label className="field">{pick("Desired hairstyle","Željena frizura","Wunschfrisur")}<textarea rows={3} maxLength={400} value={desired} disabled={busy||tryOnBusy} onChange={e=>setDesired(e.target.value)} placeholder={pick("e.g. low taper fade, textured top, keep natural dark color","Npr. low taper fade, tekstura gore, prirodna tamna boja","z. B. Low Taper Fade, Struktur oben, natürliche dunkle Farbe")}/></label><div className="suggestionChips">{["Low taper fade","Textured crop","Middle part","Buzz cut","Curtain bangs","Soft layers","Curly bob","Sleek bob"].map(style=><button type="button" className="secondary" key={style} aria-pressed={desired===style} disabled={busy||tryOnBusy} onClick={()=>setDesired(desired===style?"":style)}>{styleName(lang,style)}</button>)}</div></>}<p className="privacy">{pick("A complete plan with a preview uses one analysis and one image credit.","Kompletan plan sa slikom troši jedan kredit za analizu i jedan za sliku.","Ein Plan mit Vorschau verbraucht eine Analyse und ein Bildkontingent.")}</p></div>
     <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
     {signedIn!==true&&<a href="/account" className="secondary full">{action("Sign in or create an account")}</a>}
     <label className="consent"><input type="checkbox" checked={automaticPreview&&allowed("image")} disabled={busy||tryOnBusy||!allowed("image")} onChange={e=>setAutomaticPreview(e.target.checked)}/><span>{action("Automatically create a preview after analysis (uses one image credit).")}</span></label>{!allowed("image")&&<p className="privacy" role="status">{signedIn===false?pick("Sign in to use image credits.","Prijavi se da koristiš kredite za slike.","Melde dich an, um Bildkontingente zu nutzen."):!credits?credit(creditsLoading?"Checking your allowance…":"Credits temporarily unavailable. Try refreshing."):credits.plan==="none"?credit("Choose a plan to use AI."):credit("No image credits left this month.")}</p>}
@@ -273,20 +279,20 @@ async function sendChat(e?:any){
     {!tryOnBusy&&<LiveMirror key={tryOnImage.slice(0,200)+tryOnImage.length} image={tryOnImage} lang={lang}/>}
   </>
 )}
-<div className="alternativeLook"><h4>{action("Explore another hairstyle")}</h4><label className="field">{action("Choose a style")}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="privacy">{action("Each new preview uses one image credit. The guide below is for your original recommendation.")}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving||!allowed("image")} onClick={()=>void tryOn(alternative,"")}>{action("Generate another preview")}</button></div>
+<div className="alternativeLook"><h4>{action("Explore another hairstyle")}</h4><label className="field">{action("Choose a style")}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{styleName(lang,v,label)}</option>)}</select></label><p className="privacy">{action("Each new preview uses one image credit. The guide below is for your original recommendation.")}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving||!allowed("image")} onClick={()=>void tryOn(alternative,"")}>{action("Generate another preview")}</button></div>
 </div>
-   <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
+   <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p><button className="secondary full" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(result.salon_request);setCopyNotice(polish("Copied to clipboard."));}catch{setCopyNotice(polish("Copy is unavailable. Select the text manually."));}}}>{action("Copy salon request")}</button><p role="status">{copyNotice}</p></article></div>
    <p className="disclaimer">{t.disclaimer}</p></section>}
 
-<div style={{position:"fixed",right:18,bottom:18,zIndex:50,fontFamily:"inherit"}}>
+<div style={{position:"fixed",insetInlineEnd:18,bottom:"calc(18px + env(safe-area-inset-bottom, 0px))",zIndex:50,fontFamily:"inherit"}}>
   {chatOpen&&(
     <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"var(--panel)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
       <div style={{padding:"14px 16px",background:"#22201b",color:"#e8c987",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <strong>StyleMuse {action("AI Stylist")}</strong>
-        <button type="button" aria-label="Close AI stylist" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
+        <button type="button" aria-label={polish("Close AI stylist")} onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
       </div>
-      <div style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}>
-        {chatMessages.length===0&&<p style={{fontSize:14}}>{lang==="sr"?"Ćao! Pitaj me za frizure i negu kose.":"Hi! Ask me about hairstyles and hair care."}</p>}
+      <div ref={chatScroll} role="log" aria-live="polite" style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}> 
+        {chatMessages.length===0&&<p style={{fontSize:14}}>{polish("Hi! Ask me about hairstyles and hair care.")}</p>}
         {chatMessages.map((m,i)=>(
           <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#d9b66e":"var(--surface)",color:m.role==="user"?"#17130d":"var(--ink)",fontSize:14,whiteSpace:"pre-wrap"}}>
             {m.content}
@@ -296,8 +302,8 @@ async function sendChat(e?:any){
       </div>
       {signedIn===true&&!allowed("chat")&&<p className="privacy" style={{padding:"0 12px"}}>{creditIssue("chat")}</p>}
       <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid var(--line)"}}>
-        <input aria-label="Message to AI stylist" value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={action("Ask your stylist…")} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:14}}/>
-        <button type="submit" aria-label="Send message" disabled={chatBusy||!chatInput.trim()||(signedIn===true&&!allowed("chat"))} style={{padding:"0 14px",border:0,borderRadius:10,background:"#d9b66e",color:"#17130d"}}>➤</button>
+        <input aria-label={polish("Message to AI stylist")} value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={action("Ask your stylist…")} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:14}}/>
+        <button type="submit" aria-label={polish("Send message")} disabled={chatBusy||!chatInput.trim()||(signedIn===true&&!allowed("chat"))} style={{padding:"0 14px",border:0,borderRadius:10,background:"#d9b66e",color:"#17130d"}}>➤</button>
       </form>
     </section>
   )}
