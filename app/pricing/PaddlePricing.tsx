@@ -1,0 +1,45 @@
+"use client";
+import {useEffect,useState} from "react";
+import Link from "next/link";
+import {initializePaddle,type Paddle} from "@paddle/paddle-js";
+import type {Tier} from "../lib/paddle-tiers";
+type Period="month"|"year";
+type Config={environment:"sandbox";token:string;tiers:Tier[];countryCode?:string;email?:string;paymentLink?:boolean};
+type PreviewRequest=Parameters<Paddle["PricePreview"]>[0];
+type CheckoutRequest=Parameters<Paddle["Checkout"]["open"]>[0];
+const strings={
+ en:{title:"Your look. Your plan.",intro:"Explore your personal AI hairstyle studio.",month:"Monthly",year:"Yearly",perMonth:"per month",perYear:"per year",subscribe:"Subscribe",missing:"Not configured",loading:"Loading price…",error:"Price unavailable",note:"Sandbox only · no real charges. These test payments do not activate AI credits yet.",tax:"Estimated total including applicable tax. Final total may change if you update your address.",pending:"Test checkout",advanced:"Advanced plan benefits pending confirmation"},
+ sr:{title:"Tvoj stil. Tvoj paket.",intro:"Izaberi svoj lični AI studio za frizure.",month:"Mesečno",year:"Godišnje",perMonth:"mesečno",perYear:"godišnje",subscribe:"Pretplati se",missing:"Još nije podešeno",loading:"Učitavanje cene…",error:"Cena nije dostupna",note:"Samo testni režim · bez stvarne naplate. Testne uplate još ne aktiviraju AI kredite.",tax:"Procenjeni iznos sa primenljivim porezom. Konačna cena može se promeniti ako promeniš adresu.",pending:"Testna naplata",advanced:"Pogodnosti Advanced paketa još nisu potvrđene"},
+ de:{title:"Dein Look. Dein Tarif.",intro:"Entdecke dein persönliches KI-Frisurenstudio.",month:"Monatlich",year:"Jährlich",perMonth:"pro Monat",perYear:"pro Jahr",subscribe:"Abonnieren",missing:"Noch nicht eingerichtet",loading:"Preis wird geladen…",error:"Preis nicht verfügbar",note:"Nur Sandbox · keine echten Zahlungen. Testzahlungen aktivieren noch keine KI-Kontingente.",tax:"Geschätzter Gesamtpreis inkl. anwendbarer Steuern. Bei einer Adressänderung kann sich der Preis ändern.",pending:"Testzahlung",advanced:"Leistungen für Advanced noch nicht bestätigt"}
+};
+let sdkPromise:Promise<Paddle|undefined>|undefined;
+function loadSDK(environment:"sandbox",token:string){
+ if(environment!=="sandbox"||!token.startsWith("test_"))return Promise.reject(Error("Invalid sandbox configuration"));
+ return sdkPromise??=initializePaddle({environment,token,checkout:{settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"}}}).catch(e=>{sdkPromise=undefined;throw e;});
+}
+export default function PaddlePricing({environment,token,tiers,countryCode,email,paymentLink}:Config){
+ const [paddle,setPaddle]=useState<Paddle>(),[period,setPeriod]=useState<Period>("month"),[prices,setPrices]=useState<Record<string,string|null>>({}),[error,setError]=useState(""),[lang,setLang]=useState<"en"|"sr"|"de">("en"),[attempt,setAttempt]=useState(0);
+ useEffect(()=>{const l=navigator.language.toLowerCase();setLang(l.startsWith("sr")?"sr":l.startsWith("de")?"de":"en");let active=true;loadSDK(environment,token).then(p=>{if(active){if(p)setPaddle(p);else setError("Paddle initialization failed.");}}).catch(()=>{if(active)setError("Paddle initialization failed.");});return()=>{active=false;};},[environment,token]);
+ useEffect(()=>{if(!paddle)return;let active=true;
+ const ids=tiers.map(t=>t.priceId[period]).filter(Boolean);
+ for(const id of ids){const input={items:[{priceId:id,quantity:1}],...(countryCode?{address:{countryCode}}:{})} as PreviewRequest;
+ paddle.PricePreview(input).then(result=>{
+ const item=result.data.details.lineItems.find(i=>i.price.id===id);
+ const expected=period==="month"?"month":"year";
+ const cycle=item?.price?.billingCycle;
+ const valid=cycle?.interval===expected&&cycle.frequency===1;
+ const total=valid?item?.formattedTotals?.total:undefined;
+ if(active)setPrices(p=>({...p,[id]:typeof total==="string"&&total?total:null}));
+ }).catch(()=>{if(active)setPrices(p=>({...p,[id]:null}));});}
+ return()=>{active=false;};},[paddle,period,countryCode,tiers,attempt]);
+ const t=strings[lang];
+ function subscribe(id:string){
+ if(!paddle||!prices[id])return;
+ setError("");
+ try{
+ const customer={...(email?{email}:{}),...(countryCode?{address:{countryCode}}:{})};
+ paddle.Checkout.open({items:[{priceId:id,quantity:1}],settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"},...(Object.keys(customer).length?{customer}:{})} as CheckoutRequest);
+ }catch{setError("Checkout could not open. Please try again.");}
+ }
+ return <main className="pricingPage"><header className="pricingNav"><Link className="brand" href="/">style<span>muse</span><i>.</i></Link><Link href="/account" className="pricingBack">Account</Link></header><section className="pricingHero"><span className="eyebrow">STYLEMUSE · SANDBOX</span><h1>{t.title}</h1><p>{t.intro}</p><p role="status">{t.note}</p>{paymentLink&&<p>{t.pending}</p>}<div aria-label="Billing period" style={{display:"flex",justifyContent:"center",gap:8,margin:"24px 0"}}>{(["month","year"] as const).map(p=><button type="button" className="secondary" key={p} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p==="month"?t.month:t.year}</button>)}</div></section>{error&&<p role="alert" style={{textAlign:"center",margin:"0 auto 20px"}}>{error}</p>}<section id="plans" className="planGrid paddlePlans">{tiers.map(tier=>{const id=tier.priceId[period],formatted=prices[id];return <article key={tier.name} className={"planCard"+(tier.name==="Pro"?" planFeatured":"")}><p className="planName">{tier.name}</p><div className="planPrice" aria-live="polite">{!id?t.missing:formatted===null?t.error:formatted||t.loading}<small>{period==="month"?t.perMonth:t.perYear}</small></div><p className="planDescription">{tier.description}</p><ul>{tier.features.map(feature=><li key={feature}><span>✦</span>{feature}</li>)}</ul><button className="primary planCta" type="button" disabled={!paddle||!id||!formatted} onClick={()=>subscribe(id)}>{t.subscribe}</button>{formatted===null&&<button className="secondary" onClick={()=>{setPrices(p=>{const next={...p};delete next[id];return next;});setAttempt(a=>a+1);}}>Retry</button>}</article>;})}</section><p style={{maxWidth:760,margin:"24px auto",textAlign:"center"}}>{t.tax}</p><footer className="pricingFooter"><Link href="/privacy">Privacy</Link><a href="mailto:getstylemuse@gmail.com">getstylemuse@gmail.com</a></footer><style>{".paddlePlans{max-width:1120px;grid-template-columns:repeat(3,minmax(0,1fr))}.paddlePlans .planPrice{font-size:clamp(24px,3vw,40px);overflow-wrap:anywhere}.paddlePlans .planCta{margin-top:auto}@media(max-width:850px){.paddlePlans{max-width:480px;grid-template-columns:1fr}}"}</style></main>;
+}
