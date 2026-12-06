@@ -13,13 +13,19 @@ const strings={
  de:{title:"Dein Look. Dein Tarif.",intro:"Entdecke dein persönliches KI-Frisurenstudio.",month:"Monatlich",year:"Jährlich",perMonth:"pro Monat",perYear:"pro Jahr",subscribe:"Abonnieren",missing:"Noch nicht eingerichtet",loading:"Preis wird geladen…",error:"Preis nicht verfügbar",note:"Nur Sandbox · keine echten Zahlungen. Testzahlungen aktivieren noch keine KI-Kontingente.",tax:"Geschätzter Gesamtpreis inkl. anwendbarer Steuern. Bei einer Adressänderung kann sich der Preis ändern.",pending:"Testzahlung",advanced:"Leistungen für Advanced noch nicht bestätigt"}
 };
 let sdkPromise:Promise<Paddle|undefined>|undefined;
+let reportCheckoutError:((message:string)=>void)|undefined;
 function loadSDK(environment:"sandbox",token:string){
  if(environment!=="sandbox"||!token.startsWith("test_"))return Promise.reject(Error("Invalid sandbox configuration"));
- return sdkPromise??=initializePaddle({environment,token,checkout:{settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"}}}).catch(e=>{sdkPromise=undefined;throw e;});
+ return sdkPromise??=initializePaddle({environment,token,eventCallback:event=>{
+ if(event.name==="checkout.error"){
+ const code=(event as {code?:unknown}).code;
+ reportCheckoutError?.("Checkout error"+(typeof code==="string"&&/^[a-zA-Z0-9_-]{1,80}$/.test(code)?" ("+code+")":"")+". Please try again.");
+ }
+ },checkout:{settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"}}}).catch(e=>{sdkPromise=undefined;throw e;});
 }
 export default function PaddlePricing({environment,token,tiers,countryCode,email,paymentLink}:Config){
  const [paddle,setPaddle]=useState<Paddle>(),[period,setPeriod]=useState<Period>("month"),[prices,setPrices]=useState<Record<string,string|null>>({}),[error,setError]=useState(""),[lang,setLang]=useState<"en"|"sr"|"de">("en"),[attempt,setAttempt]=useState(0);
- useEffect(()=>{const l=navigator.language.toLowerCase();setLang(l.startsWith("sr")?"sr":l.startsWith("de")?"de":"en");let active=true;loadSDK(environment,token).then(p=>{if(active){if(p)setPaddle(p);else setError("Paddle initialization failed.");}}).catch(()=>{if(active)setError("Paddle initialization failed.");});return()=>{active=false;};},[environment,token]);
+ useEffect(()=>{const l=navigator.language.toLowerCase();setLang(l.startsWith("sr")?"sr":l.startsWith("de")?"de":"en");let active=true;reportCheckoutError=setError;loadSDK(environment,token).then(p=>{if(active){if(p)setPaddle(p);else setError("Paddle initialization failed.");}}).catch(()=>{if(active)setError("Paddle initialization failed.");});return()=>{active=false;if(reportCheckoutError===setError)reportCheckoutError=undefined;};},[environment,token]);
  useEffect(()=>{if(!paddle)return;let active=true;
  const ids=tiers.map(t=>t.priceId[period]).filter(Boolean);
  for(const id of ids){const input={items:[{priceId:id,quantity:1}],...(countryCode?{address:{countryCode}}:{})} as PreviewRequest;
@@ -37,8 +43,9 @@ export default function PaddlePricing({environment,token,tiers,countryCode,email
  if(!paddle||!prices[id])return;
  setError("");
  try{
- const customer={...(email?{email}:{}),...(countryCode?{address:{countryCode}}:{})};
- paddle.Checkout.open({items:[{priceId:id,quantity:1}],settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"},...(Object.keys(customer).length?{customer}:{})} as CheckoutRequest);
+ // Paddle rejects a customer object without email or id. Guests must omit customer entirely.
+ const customer=email?{email,...(countryCode?{address:{countryCode}}:{})}:undefined;
+ paddle.Checkout.open({items:[{priceId:id,quantity:1}],settings:{displayMode:"overlay",variant:"one-page",successUrl:window.location.origin+"/welcome"},...(customer?{customer}:{})} as CheckoutRequest);
  }catch{setError("Checkout could not open. Please try again.");}
  }
  return <main className="pricingPage"><header className="pricingNav"><Link className="brand" href="/">style<span>muse</span><i>.</i></Link><Link href="/account" className="pricingBack">Account</Link></header><section className="pricingHero"><span className="eyebrow">STYLEMUSE · SANDBOX</span><h1>{t.title}</h1><p>{t.intro}</p><p role="status">{t.note}</p>{paymentLink&&<p>{t.pending}</p>}<div aria-label="Billing period" style={{display:"flex",justifyContent:"center",gap:8,margin:"24px 0"}}>{(["month","year"] as const).map(p=><button type="button" className="secondary" key={p} aria-pressed={period===p} onClick={()=>setPeriod(p)}>{p==="month"?t.month:t.year}</button>)}</div></section>{error&&<p role="alert" style={{textAlign:"center",margin:"0 auto 20px"}}>{error}</p>}<section id="plans" className="planGrid paddlePlans">{tiers.map(tier=>{const id=tier.priceId[period],formatted=prices[id];return <article key={tier.name} className={"planCard"+(tier.name==="Pro"?" planFeatured":"")}><p className="planName">{tier.name}</p><div className="planPrice" aria-live="polite">{!id?t.missing:formatted===null?t.error:formatted||t.loading}<small>{period==="month"?t.perMonth:t.perYear}</small></div><p className="planDescription">{tier.description}</p><ul>{tier.features.map(feature=><li key={feature}><span>✦</span>{feature}</li>)}</ul><button className="primary planCta" type="button" disabled={!paddle||!id||!formatted} onClick={()=>subscribe(id)}>{t.subscribe}</button>{formatted===null&&<button className="secondary" onClick={()=>{setPrices(p=>{const next={...p};delete next[id];return next;});setAttempt(a=>a+1);}}>Retry</button>}</article>;})}</section><p style={{maxWidth:760,margin:"24px auto",textAlign:"center"}}>{t.tax}</p><footer className="pricingFooter"><Link href="/privacy">Privacy</Link><a href="mailto:getstylemuse@gmail.com">getstylemuse@gmail.com</a></footer><style>{".paddlePlans{max-width:1120px;grid-template-columns:repeat(3,minmax(0,1fr))}.paddlePlans .planPrice{font-size:clamp(24px,3vw,40px);overflow-wrap:anywhere}.paddlePlans .planCta{margin-top:auto}@media(max-width:850px){.paddlePlans{max-width:480px;grid-template-columns:1fr}}"}</style></main>;
