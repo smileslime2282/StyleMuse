@@ -1,15 +1,14 @@
 import "server-only";
 import {headers,cookies} from "next/headers";
 import type {Tier} from "./paddle-tiers";
-// Owner-approved EUR catalog amounts in minor units. Never used to render prices.
-const approvedAmounts={Starter:{month:"199",year:"1990"},Pro:{month:"799",year:"7990"},Advanced:{month:"1499",year:"8499"}} as const;
+import {planByName,planFeatures} from "./plan-catalog";
 async function verifiedPrice(id:string,name:Tier["name"],period:"month"|"year",key:string){
  if(!id)return "";
  try{
  const r=await fetch("https://sandbox-api.paddle.com/prices/"+encodeURIComponent(id),{headers:{Authorization:"Bearer "+key},cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(!r.ok)return "";
  const p=(await r.json()).data;
- return p?.id===id&&p.status==="active"&&p.unit_price?.currency_code==="EUR"&&p.unit_price?.amount===approvedAmounts[name][period]&&p.billing_cycle?.interval===period&&p.billing_cycle?.frequency===1&&p.tax_mode==="internal"&&p.quantity?.minimum===1&&p.quantity?.maximum===1&&!p.trial_period?id:"";
+ return p?.id===id&&p.status==="active"&&p.unit_price?.currency_code==="EUR"&&p.unit_price?.amount===String(planByName(name)[period])&&p.billing_cycle?.interval===period&&p.billing_cycle?.frequency===1&&p.tax_mode==="internal"&&p.quantity?.minimum===1&&p.quantity?.maximum===1&&!p.trial_period?id:"";
  }catch{return "";}
 }
 export async function paddlePageConfig(){
@@ -19,9 +18,9 @@ export async function paddlePageConfig(){
  if(process.env.VERCEL_ENV!=="preview")throw Error("Paddle checkout is available only in the protected Preview environment.");
  const price=(id:string|undefined)=>/^pri_[a-z0-9]+$/i.test(id||"")?id!:"";
  const tiers:Tier[]=[
- {name:"Starter",description:"Your first step toward a signature look.",features:["1 AI hairstyle analysis per month","1 realistic AI preview per month","3 AI stylist messages per month"],priceId:{month:price(process.env.PADDLE_STARTER_MONTH_PRICE_ID),year:price(process.env.PADDLE_STARTER_YEAR_PRICE_ID)}},
- {name:"Pro",description:"More freedom to explore your personal style.",features:["30 AI hairstyle analyses per month","8 realistic AI previews per month","100 AI stylist messages per month","Private cloud gallery"],priceId:{month:price(process.env.PADDLE_PRO_MONTH_PRICE_ID),year:price(process.env.PADDLE_PRO_YEAR_PRICE_ID)}},
- {name:"Advanced",description:"An expanded studio for frequent styling.",features:["40 AI hairstyle analyses per month","10 realistic AI previews per month","120 AI stylist messages per month","Private cloud gallery"],priceId:{month:price(process.env.PADDLE_ADVANCED_MONTH_PRICE_ID),year:price(process.env.PADDLE_ADVANCED_YEAR_PRICE_ID)}}
+ {name:"Starter",description:"Your first step toward a signature look.",features:planFeatures("Starter"),priceId:{month:price(process.env.PADDLE_STARTER_MONTH_PRICE_ID),year:price(process.env.PADDLE_STARTER_YEAR_PRICE_ID)}},
+ {name:"Pro",description:"More freedom to explore your personal style.",features:planFeatures("Pro"),priceId:{month:price(process.env.PADDLE_PRO_MONTH_PRICE_ID),year:price(process.env.PADDLE_PRO_YEAR_PRICE_ID)}},
+ {name:"Advanced",description:"An expanded studio for frequent styling.",features:planFeatures("Advanced"),priceId:{month:price(process.env.PADDLE_ADVANCED_MONTH_PRICE_ID),year:price(process.env.PADDLE_ADVANCED_YEAR_PRICE_ID)}}
  ];
  // Never let two different plans or periods silently reuse a price.
  const ids=tiers.flatMap(t=>Object.values(t.priceId)).filter(Boolean);

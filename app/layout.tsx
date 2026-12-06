@@ -3,11 +3,11 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://getstylemuse.app"),
-  title: "StyleMuse — Find Your Perfect Hairstyle with AI",
+  title: "StyleMuse — AI Hairstyle Studio & Virtual Try-On",
   description:
     "Discover hairstyles made for you. Upload your photo, get personalized AI hairstyle recommendations and preview your new look with StyleMuse.",
   applicationName: "StyleMuse",
-  alternates:{canonical:"https://getstylemuse.app"},
+  alternates:{canonical:"/"},
   appleWebApp:{capable:true,statusBarStyle:"default",title:"StyleMuse"},
   keywords: [
     "AI hairstyle",
@@ -26,7 +26,7 @@ export const metadata: Metadata = {
     type: "website"
   },
   twitter: {
-    card: "summary_large_image",
+    card: "summary",
     title: "StyleMuse — Your Personal AI Hair Stylist",
     description:
       "Discover your next look with AI-powered hairstyle recommendations."

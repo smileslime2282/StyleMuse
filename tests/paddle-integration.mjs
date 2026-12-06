@@ -43,4 +43,8 @@ test("isolated Paddle owned checkout, six prices, duplicate lock, paid period, r
  assert.equal((await webhook("ts="+ts+";h1="+sig)).status,200);
  assert.equal((await webhook("ts="+ts+";h1="+sig)).status,200);
  assert.equal((await get("/welcome")).status,200);
+ for(const [path,title] of [["/terms","Terms of Service"],["/privacy","Privacy Policy"],["/refunds","Refund Policy"],["/contact","Contact &amp; cancellation"]]){
+ const r=await get(path);assert.equal(r.status,200);const html=await r.text();assert.ok(html.includes(title));assert.ok(html.includes("getstylemuse@gmail.com"));assert.ok(html.includes("Pre-launch information"));}
+ const landing=await (await get("/")).text();for(const path of ["/terms","/privacy","/refunds","/contact"])assert.ok(landing.includes('href="'+path+'"'));
+
 });

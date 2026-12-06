@@ -1,5 +1,6 @@
 import "server-only";
 import {NextRequest,NextResponse} from "next/server";
+import {planCatalog} from "./plan-catalog";
 import {billingConfig,stripeHeaders,allowedBillingOrigin} from "./billing-config";
 import {paddleSelected,paddleSubscriptions,paddleFulfillmentEnabled} from "./paddle-billing";
 export const noStore={"Cache-Control":"no-store"};
@@ -98,7 +99,7 @@ export function membership(subs:any[]):"none"|"starter"|"premium"|"advanced"{
 }
 export async function isPremium(userId:string){return ["premium","advanced"].includes(membership(await subscriptions(userId)));}
 export const limits={analysis:[1,30,100],image:[1,8,20],chat:[3,100,200]} as const;
-export function planLimit(feature:keyof typeof limits,plan:ReturnType<typeof membership>){return plan==="none"?0:plan==="advanced"?{analysis:40,image:10,chat:120}[feature]:limits[feature][plan==="premium"?1:0];}
+export function planLimit(feature:keyof typeof limits,plan:ReturnType<typeof membership>){return planCatalog.find(p=>p.key===plan)?.[feature]||0;}
 export async function reserve(req:NextRequest,feature:keyof typeof limits):Promise<NextResponse|null>{
  try{
  if(!trustedOrigin(req))return error("Invalid request origin.",403);
