@@ -21,3 +21,21 @@ export async function compressPhoto(source:Blob|string,maxSide:number,quality=0.
 export function photoDataUrl(blob:Blob):Promise<string>{
  return new Promise((resolve,reject)=>{const reader=new FileReader();reader.onload=()=>typeof reader.result==="string"?resolve(reader.result):reject(Error("Photo could not be saved."));reader.onerror=()=>reject(Error("Photo could not be saved."));reader.readAsDataURL(blob);});
 }
+
+export function photoWarnings(width:number,height:number,pixels:ArrayLike<number>):string[]{
+ const warnings:string[]=[];
+ if(Math.min(width,height)<480)warnings.push("Your photo is small. A higher-resolution photo may give a better result.");
+ let count=0,dark=0,bright=0;
+ for(let i=0;i+3<pixels.length;i+=4){if(pixels[i+3]<128)continue;const l=.2126*pixels[i]+.7152*pixels[i+1]+.0722*pixels[i+2];count++;if(l<45)dark++;if(l>235)bright++;}
+ if(count&&dark/count>.65)warnings.push("This photo appears dark. Try even lighting.");
+ else if(count&&bright/count>.65)warnings.push("This photo appears overexposed. Try softer lighting.");
+ return warnings;
+}
+export async function inspectPhoto(url:string):Promise<string[]>{
+ const img=new Image();img.src=url;await img.decode();
+ const canvas=document.createElement("canvas"),ratio=Math.min(1,64/Math.max(img.naturalWidth,img.naturalHeight));
+ canvas.width=Math.max(1,Math.round(img.naturalWidth*ratio));canvas.height=Math.max(1,Math.round(img.naturalHeight*ratio));
+ const c=canvas.getContext("2d",{willReadFrequently:true});if(!c)return photoWarnings(img.naturalWidth,img.naturalHeight,[]);
+ c.drawImage(img,0,0,canvas.width,canvas.height);
+ return photoWarnings(img.naturalWidth,img.naturalHeight,c.getImageData(0,0,canvas.width,canvas.height).data);
+}

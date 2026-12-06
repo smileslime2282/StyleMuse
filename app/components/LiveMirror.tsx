@@ -4,6 +4,7 @@ import type {FaceLandmarker,ImageSegmenter,NormalizedLandmark} from "@mediapipe/
 import {smoothAnchor} from "../lib/mirror-motion";
 import {createHairProjection} from "../lib/hair-projection";
 import {mirrorText} from "../lib/mirror-locale";
+import {extraText} from "../lib/studio-extras";
 
 type Point={x:number;y:number};
 function anchor(points:NormalizedLandmark[],w:number,h:number){
@@ -23,25 +24,25 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  const video=useRef<HTMLVideoElement>(null),canvas=useRef<HTMLCanvasElement>(null),meshCanvas=useRef<HTMLCanvasElement>(null);
  const projection=useRef<ReturnType<typeof createHairProjection>>(null);
  const stream=useRef<MediaStream|null>(null),face=useRef<FaceLandmarker|null>(null),seg=useRef<ImageSegmenter|null>(null);
- const frame=useRef(0),generation=useRef(0);
+ const frame=useRef(0),generation=useRef(0),running=useRef(false),sizeRef=useRef(100),offsetRef=useRef(0);
  const [active,A]=useState(false),[loading,L]=useState(false),[error,E]=useState(""),[tracking,T]=useState(false),[showHair,S]=useState(true);
  const showRef=useRef(true);
- const [opacity,setOpacity]=useState(100);
+ const [opacity,setOpacity]=useState(100),[hairSize,setHairSize]=useState(100),[offset,setOffset]=useState(0);
  const [spatial,setSpatial]=useState(false);
  const pick=(en:string,sr:string,de:string)=>mirrorText(lang,en,sr,de);
  function release(){
-  generation.current++;cancelAnimationFrame(frame.current);
-  projection.current?.close();projection.current=null;
+  generation.current++;running.current=false;cancelAnimationFrame(frame.current);
   stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;
-  face.current?.close();face.current=null;seg.current?.close();seg.current=null;
+  try{projection.current?.close()}catch{}projection.current=null;
+  try{face.current?.close()}catch{}face.current=null;try{seg.current?.close()}catch{}seg.current=null;
   if(video.current)video.current.srcObject=null;
   const c=canvas.current;c?.getContext("2d")?.clearRect(0,0,c.width,c.height);
  }
  function stop(){release();A(false);L(false);T(false);setSpatial(false);}
- useEffect(()=>{const hidden=()=>{if(document.hidden)stop()};document.addEventListener("visibilitychange",hidden);return()=>{document.removeEventListener("visibilitychange",hidden);release();};},[image]);
+ useEffect(()=>{const hidden=()=>{if(document.hidden)stop()};const leaving=()=>stop();document.addEventListener("visibilitychange",hidden);window.addEventListener("pagehide",leaving);return()=>{document.removeEventListener("visibilitychange",hidden);window.removeEventListener("pagehide",leaving);release();};},[image]);
  async function start(){
-  if(loading||active)return;
-  E("");L(true);T(false);showRef.current=true;S(true);const run=++generation.current;
+  if(loading||active||running.current)return;
+  running.current=true;E("");L(true);T(false);showRef.current=true;S(true);const run=++generation.current;
   const current=()=>run===generation.current;
   try{
    if(!navigator.mediaDevices?.getUserMedia)throw Error("Camera not supported.");
@@ -80,7 +81,7 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
    if(!current())return;
    const live=await navigator.mediaDevices.getUserMedia({video:{facingMode:"user",width:{ideal:640},height:{ideal:480}},audio:false});
    if(!current()){live.getTracks().forEach(t=>t.stop());return;}
-   stream.current=live;const v=video.current,c=canvas.current;
+   stream.current=live;for(const track of live.getVideoTracks())track.addEventListener("ended",()=>{if(current()){stop();E(pick("Face tracking stopped. Try restarting.","Praćenje lica je prekinuto. Pokreni kameru ponovo.","Gesichtserkennung gestoppt. Starte die Kamera erneut."));}},{once:true});const v=video.current,c=canvas.current;
    if(!v||!c)throw Error("Camera display unavailable.");
    v.srcObject=live;await v.play();if(!current())return;
    const ctx=c.getContext("2d");if(!ctx)throw Error("Canvas unavailable.");
@@ -101,8 +102,9 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
       if(visible!==lastTracked){lastTracked=visible;T(visible);}
       if(p&&visible){
        if(projection.current&&meshCanvas.current?.getContext("webgl")?.isContextLost()){projection.current.close();projection.current=null;setSpatial(false);}
-       const a=smoothAnchor(previous,p,now-previousTime);
-       previous=a;previousTime=now;
+       const smoothed=smoothAnchor(previous,p,now-previousTime);
+       previous=smoothed;previousTime=now;
+       const a={...smoothed,y:smoothed.y+smoothed.height*offsetRef.current/100,width:smoothed.width*sizeRef.current/100,height:smoothed.height*sizeRef.current/100};
        if(showRef.current&&projection.current){projection.current.draw(a,vw,vh);}
        else if(showRef.current){
         ctx.save();ctx.translate(a.x,a.y);ctx.rotate(a.roll);ctx.scale(a.width/base.width,a.height/base.height);ctx.rotate(-base.roll);
@@ -125,6 +127,6 @@ export default function LiveMirror({image,lang="en"}:{image:string;lang?:string}
  <div className="lookActions">{active||loading?<button type="button" className="secondary" onClick={stop}>{pick("Stop camera","Isključi kameru","Kamera stoppen")}</button>:<button type="button" className="secondary" onClick={()=>void start()}>{pick("Start live camera","Pokreni kameru uživo","Live-Kamera starten")}</button>}
  {active&&<button type="button" className="secondary" aria-pressed={showHair} onClick={()=>{showRef.current=!showRef.current;S(showRef.current)}}>{showHair?pick("Show original","Prikaži original","Original anzeigen"):pick("Show hairstyle","Prikaži frizuru","Frisur anzeigen")}</button>}</div>
  {active&&<label className="mirrorOpacity">{pick("Hair overlay intensity","Jačina prikaza frizure","Stärke der Haarüberlagerung")} <input type="range" min={0} max={100} value={opacity} onChange={e=>setOpacity(Number(e.target.value))}/><span>{opacity}%</span></label>}
- {error&&<p className="error" role="alert">{error}</p>}
+ {active&&<div className="mirrorAdjust"><label className="mirrorOpacity">{extraText(lang,"Hair size")}<input type="range" min={80} max={120} value={hairSize} onChange={e=>{sizeRef.current=Number(e.target.value);setHairSize(sizeRef.current)}}/><span>{hairSize}%</span></label><label className="mirrorOpacity">{extraText(lang,"Vertical alignment")}<input type="range" min={-20} max={20} value={offset} onChange={e=>{offsetRef.current=Number(e.target.value);setOffset(offsetRef.current)}}/><span>{offset}%</span></label><button className="secondary" type="button" onClick={()=>{sizeRef.current=100;offsetRef.current=0;setHairSize(100);setOffset(0);setOpacity(100)}}>{extraText(lang,"Reset alignment")}</button></div>}{error&&<p className="error" role="alert">{error}</p>}
  <p className="privacy">{pick("Camera frames are processed on your device. Tracking models download from Google and jsDelivr. No additional image credit is used.","Kadrovi kamere obrađuju se na tvom uređaju. Modeli se preuzimaju sa Google-a i jsDelivr-a. Ne troši dodatni kredit za sliku.","Kamerabilder werden lokal verarbeitet. Modelle werden von Google und jsDelivr geladen. Kein zusätzliches Bildkontingent.")}</p></section>
 }
