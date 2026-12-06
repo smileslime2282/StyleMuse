@@ -50,6 +50,7 @@ try{
  await page.getByRole("button",{name:/Save on this device/}).click();await page.getByText("Saved on this device.",{exact:true}).waitFor();
  await page.getByRole("button",{name:/Save privately to my account/}).click();await page.getByText("Saved to your private account gallery.",{exact:true}).waitFor();
  await page.locator(".lookActions button").filter({hasText:"Remove"}).first().click();assert.equal(await page.getByRole("heading",{name:"Saved looks"}).count(),0);
+ await page.getByRole("button",{name:"Copy salon request",exact:true}).waitFor();
  await page.locator(".alternativeLook select").selectOption("Sleek bob");await page.getByRole("button",{name:"Generate another preview",exact:true}).click();await page.locator(".previewStyle").filter({hasText:"Sleek bob"}).waitFor();
  await page.getByRole("button",{name:"Let AI choose for me",exact:true}).click();assert.equal(await page.locator("#scanner textarea").count(),0);await analysis.click();await page.getByText("Automatic recommendation received",{exact:true}).waitFor();await page.getByText("AI’s personalized pick",{exact:true}).waitFor();await page.locator(".previewStyle").filter({hasText:"Soft waves"}).waitFor();
  await page.getByRole("button",{name:"✦ AI Stylist",exact:true}).click();await page.getByPlaceholder("Ask your stylist…").fill("How do I style this?");

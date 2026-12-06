@@ -6,9 +6,9 @@ const req=(path,options={})=>fetch(base+path,{redirect:"manual",...options,heade
 const post=(path,data,cookie)=>req(path,{method:"POST",headers:{"Content-Type":"application/json",...(cookie?{Cookie:cookie}:{})},body:JSON.stringify(data)});
 const get=(path,cookie)=>req(path,{headers:cookie?{Cookie:cookie}:{}});
 const cookies=r=>r.headers.getSetCookie().map(x=>x.split(";")[0]).join("; ");
-const photo=()=>new Blob([Uint8Array.from([255,216,255,217])],{type:"image/jpeg"});
-const photoRequest=(path,cookie,consent=true)=>{
- const body=new FormData();body.set("photo",photo(),"photo.jpg");if(consent)body.set("consent","yes");
+const photo=()=>new Blob([Buffer.from("/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAgGBgcGBQgHBwcJCQgKDBQNDAsLDBkSEw8UHRofHh0aHBwgJC4nICIsIxwcKDcpLDAxNDQ0Hyc5PTgyPC4zNDL/2wBDAQkJCQwLDBgNDRgyIRwhMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjIyMjL/wAARCAAoACADASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDoaKKKzPUCiiigAooooAKKKKACiiigAooooA//2Q==","base64")],{type:"image/jpeg"});
+const photoRequest=(path,cookie,consent=true,invalid=false)=>{
+ const body=new FormData();body.set("photo",invalid?new Blob([Uint8Array.from([255,216,255,217])],{type:"image/jpeg"}):photo(),"photo.jpg");if(consent)body.set("consent","yes");
  body.set("profile",JSON.stringify({texture:"Wavy",length:"Long"}));body.set("language","en");body.set("hairstyle","Soft waves");
  return req(path,{method:"POST",headers:{Cookie:cookie},body});
 };
@@ -28,6 +28,8 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  assert.equal(free.status,200);assert.ok(free.headers.getSetCookie().every(x=>x.includes("HttpOnly")&&x.includes("Secure")));const freeCookie=cookies(free);
  assert.equal((await (await get("/api/account",freeCookie)).json()).user.email,"free@example.invalid");
  assert.equal((await photoRequest("/api/analyze",freeCookie,false)).status,400);
+ assert.equal((await photoRequest("/api/analyze",freeCookie,true,true)).status,400);
+ assert.equal((await photoRequest("/api/try-on",freeCookie,true,true)).status,400);
  assert.equal((await photoRequest("/api/analyze",freeCookie)).status,402);
  assert.equal((await photoRequest("/api/try-on",freeCookie)).status,402);
  assert.equal((await post("/api/chat",{messages:[{role:"user",content:"Hair tips?"}],language:"en"},freeCookie)).status,402);
