@@ -7,7 +7,7 @@ export async function POST(req:NextRequest){
 
  const origin=trustedOrigin(req);if(!origin||!allowedBillingOrigin(origin,c))return error("Invalid request origin.",403);
  let stage="auth";
- const fail=(at:string,status:number,code?:unknown)=>{console.warn("[STYLEMUSE_CHECKOUT]",JSON.stringify({stage:at,status,...(typeof code==="string"&&/^[a-z_]{1,60}$/.test(code)?{code}:{})}));};
+ const fail=(at:string,status:number,provider?:{code?:unknown;param?:unknown;type?:unknown;message?:unknown},expiresIn?:number)=>{const safe=(v:unknown)=>typeof v==="string"&&/^[a-zA-Z0-9_\[\].-]{1,80}$/.test(v)?v:undefined;const m=typeof provider?.message==="string"?provider.message.toLowerCase():"";const category=/expires_at|expiration|expire.{0,12}time|30 minutes/.test(m)?"expiry":/success_url|cancel_url|redirect|url/.test(m)?"redirect":/tax/.test(m)?"tax":/payment method/.test(m)?"payment_method":/price|line item|currency/.test(m)?"price":/customer/.test(m)?"customer":/idempotenc/.test(m)?"idempotency":/sandbox|test mode|account|activation/.test(m)?"account":"other";console.warn("[STYLEMUSE_CHECKOUT]",JSON.stringify({stage:at,status,code:safe(provider?.code),param:safe(provider?.param),type:safe(provider?.type),category,...(Number.isFinite(expiresIn)?{expiresIn}: {})}));};
  try{
  const user=await verifiedUser(req);
  if(!user)return NextResponse.redirect(origin+"/account",303);
@@ -33,7 +33,7 @@ export async function POST(req:NextRequest){
  if(c.managed)body.set("managed_payments[enabled]","true");
  stage="stripe_session_create";const response=await fetch("https://api.stripe.com/v1/checkout/sessions",{method:"POST",headers:{...headers,"Content-Type":"application/x-www-form-urlencoded","Idempotency-Key":"stylemuse-"+c.environment+"-"+lease.id},body,cache:"no-store"});
  const session=await response.json();
- if(!response.ok||session.livemode!==c.live||typeof session.url!=="string"||!session.url.startsWith("https://checkout.stripe.com/")){fail(stage,response.status,session.error?.code);return error("Could not start checkout.",502);}
+ if(!response.ok||session.livemode!==c.live||typeof session.url!=="string"||!session.url.startsWith("https://checkout.stripe.com/")){fail(stage,response.status,session.error,lease.expires-Math.floor(Date.now()/1000));return error("Could not start checkout.",502);}
  return NextResponse.redirect(session.url,303);
  }catch{fail(stage,502);return error("Checkout temporarily unavailable.",502);}
 }

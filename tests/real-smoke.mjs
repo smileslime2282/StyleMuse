@@ -12,6 +12,7 @@ const authHeaders={apikey:role,Authorization:"Bearer "+role,"Content-Type":"appl
 const stripeHeaders={Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"};
 let userId="",customer="",session="",subscription="",look="",cookie="";
 const cleanups=[];
+let checkoutFailed=false;
 const log=(s)=>console.log("[STYLEMUSE_REAL_SMOKE] "+s);
 async function checked(r,label,expected=[200,201]){
  if(!expected.includes(r.status))throw Error(label+" HTTP "+r.status);
@@ -30,7 +31,7 @@ async function post(path,data){
 function getCookie(r){return r.headers.getSetCookie().map(x=>x.split(";")[0]).join("; ");}
 const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3199"],{env:process.env,stdio:["ignore","ignore","pipe"]});
 // Only relay explicitly sanitized checkout diagnostics, never raw provider responses or tokens.
-let stderrBuffer="";server.stderr.on("data",chunk=>{stderrBuffer+=String(chunk);const lines=stderrBuffer.split("\n");stderrBuffer=lines.pop()||"";for(const line of lines){const match=line.match(/\[STYLEMUSE_CHECKOUT\]\s*(\{[^\n]*\})/);if(match)try{const x=JSON.parse(match[1]);if(/^[a-z_]+$/.test(x.stage)&&Number.isInteger(x.status))log("Checkout diagnostic "+JSON.stringify({stage:x.stage,status:x.status,...(typeof x.code==="string"&&/^[a-z_]{1,60}$/.test(x.code)?{code:x.code}:{})}));}catch{}}if(stderrBuffer.length>4000)stderrBuffer="";});
+let stderrBuffer="";server.stderr.on("data",chunk=>{stderrBuffer+=String(chunk);const lines=stderrBuffer.split("\n");stderrBuffer=lines.pop()||"";for(const line of lines){const match=line.match(/\[STYLEMUSE_CHECKOUT\]\s*(\{[^\n]*\})/);if(match)try{const x=JSON.parse(match[1]);if(/^[a-z_]+$/.test(x.stage)&&Number.isInteger(x.status)){const safe=v=>typeof v==="string"&&/^[a-zA-Z0-9_\[\].-]{1,80}$/.test(v)?v:undefined;log("Checkout diagnostic "+JSON.stringify({stage:x.stage,status:x.status,code:safe(x.code),param:safe(x.param),type:safe(x.type),category:safe(x.category),expiresIn:Number.isFinite(x.expiresIn)?x.expiresIn:undefined}));}}catch{}}if(stderrBuffer.length>4000)stderrBuffer="";});
 try{
  let ready=false;
  for(let i=0;i<30;i++){try{if((await app("/api/account")).status===200){ready=true;break;}}catch{}await delay(1000);}
@@ -51,12 +52,10 @@ try{
  const photo=await sharp(Buffer.from(svg)).jpeg({quality:82}).toBuffer();
  const fd=(style)=>{const f=new FormData();f.set("photo",new Blob([photo],{type:"image/jpeg"}),"synthetic.jpg");f.set("consent","yes");f.set("language","en");f.set("profile",JSON.stringify({texture:"Wavy",density:"Medium",face:"Not sure",length:"Long",time:"10 minutes",vibe:"Natural and effortless"}));if(style)f.set("hairstyle",style);return f;};
  assert.equal((await app("/api/analyze",{method:"POST",body:fd()})).status,402);
- const checkout=await checked(await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})}),"Sandbox Checkout",[303]);assert.match(checkout.headers.get("location"),/^https:\/\/checkout.stripe.com\//);
- const repeat=await checked(await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})}),"Repeated Sandbox Checkout",[303]);assert.equal(repeat.headers.get("location"),checkout.headers.get("location"));
+ const checkout=await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})});if(checkout.status!==303){checkoutFailed=true;log("FAIL hosted Sandbox Checkout HTTP "+checkout.status+"; continue isolated API subscription to verify AI independently");}else{assert.match(checkout.headers.get("location"),/^https:\/\/checkout.stripe.com\//);const repeat=await checked(await app("/api/checkout",{method:"POST",body:new URLSearchParams({plan:"starter"})}),"Repeated Sandbox Checkout",[303]);assert.equal(repeat.headers.get("location"),checkout.headers.get("location"));}
  const map=await (await checked(await fetch(sb+"/rest/v1/sm_billing_customer?"+new URLSearchParams({environment:"eq.preview",user_id:"eq."+userId,select:"customer_id"}),{headers:authHeaders}),"Read isolated billing mapping")).json();
  customer=map[0].customer_id;assert.match(customer,/^cus_/);
- const open=await stripe("checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"10"}));assert.equal(open.data.length,1);session=open.data[0].id;assert.equal(open.data[0].livemode,false);log("PASS actual Stripe Sandbox hosted checkout and duplicate protection");
- await stripe("checkout/sessions/"+session+"/expire","POST");session="";
+ if(!checkoutFailed){const open=await stripe("checkout/sessions?"+new URLSearchParams({customer,status:"open",limit:"10"}));assert.equal(open.data.length,1);session=open.data[0].id;assert.equal(open.data[0].livemode,false);log("PASS actual Stripe Sandbox hosted checkout and duplicate protection");await stripe("checkout/sessions/"+session+"/expire","POST");session="";}
  // A separate Stripe API test subscription exercises entitlement without making a real charge.
  const starterPrice=process.env.STRIPE_STARTER_PRICE_ID||"price_1UjPa893G5IAnBrz8IpgY0Cf";
  const payment=await stripe("payment_methods/pm_card_visa/attach","POST",{customer});
@@ -90,3 +89,5 @@ try{
  if(cleanups.length)throw Error("QA cleanup needs review: "+cleanups.join(", "));
  log("PASS isolated test resources cleaned up (usage counters reflect the test)");
 }
+
+if(checkoutFailed)throw Error("Hosted Sandbox Checkout failed; release gate remains closed even if independent AI tests passed.");
