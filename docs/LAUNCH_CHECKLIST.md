@@ -81,3 +81,5 @@ The main production domain remains unchanged; the old public deployment does not
 
 ## Owner-approved pricing — 6 December 2026
 - Starter EUR 1.99/month and 19.90/year; Pro EUR 7.99/month and 79.90/year; Advanced EUR 14.99/month and 149.90/year. Tax-inclusive base prices, quantity 1, no trial. Existing two monthly prices preserved. Four new sandbox price IDs remain pending catalog creation; Advanced benefits and server-side fulfillment remain pending. The server verifies each configured price's exact approved amount, active status, currency, billing interval, internal tax, quantity and absence of trial before exposing it to Paddle.js. /api/paddle/catalog returns only readiness booleans. Display remains exclusively Paddle formatted totals, never these raw amounts. No live/account-wide changes.
+
+- Owner correction: Advanced yearly price is EUR 84.99 (price pri_01m969hq9ym3er0cfkb7xzgqt0), superseding EUR 149.90. Updated server-side catalog validation to 8499 minor units. No other prices or account settings changed.

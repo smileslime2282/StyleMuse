@@ -2,7 +2,7 @@ import "server-only";
 import {headers,cookies} from "next/headers";
 import type {Tier} from "./paddle-tiers";
 // Owner-approved EUR catalog amounts in minor units. Never used to render prices.
-const approvedAmounts={Starter:{month:"199",year:"1990"},Pro:{month:"799",year:"7990"},Advanced:{month:"1499",year:"14990"}} as const;
+const approvedAmounts={Starter:{month:"199",year:"1990"},Pro:{month:"799",year:"7990"},Advanced:{month:"1499",year:"8499"}} as const;
 async function verifiedPrice(id:string,name:Tier["name"],period:"month"|"year",key:string){
  if(!id)return "";
  try{
