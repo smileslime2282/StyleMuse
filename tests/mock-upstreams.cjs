@@ -6,6 +6,12 @@ const free="00000000-0000-4000-8000-000000000001",premium="00000000-0000-4000-80
 const accounts=new Map([["mock-free",{id:free,email:"free@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}],["mock-premium",{id:premium,email:"premium@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"}]]);
 accounts.set("mock-starter",{id:starter,email:"starter@example.invalid",email_confirmed_at:"2026-12-05T00:00:00Z"});
 const privacyRequests=new Map();
+const paddleAttempts=new Map(),paddleCustomers=new Map(),paddleTransactions=new Map(),paddleEvents=new Map();
+const qaMode=()=>{try{return require("node:fs").readFileSync(process.env.PADDLE_QA_SCENARIO_FILE,"utf8").trim();}catch{return "draft";}};
+let sequence=0;const pid=(prefix)=>prefix+"_"+String(++sequence).padStart(26,"0");
+const priceFixture=id=>{for(const [plan,month,year] of [["STARTER","199","1990"],["PRO","799","7990"],["ADVANCED","1499","8499"]])for(const [period,amount] of [["MONTH",month],["YEAR",year]])if(process.env["PADDLE_"+plan+"_"+period+"_PRICE_ID"]===id)return {id,status:"active",unit_price:{currency_code:"EUR",amount},billing_cycle:{interval:period.toLowerCase(),frequency:1},tax_mode:"internal",quantity:{minimum:1,maximum:1},trial_period:null};return null;};
+const periodStart="2026-01-01T00:00:00Z",periodEnd="2099-01-01T00:00:00Z";
+function txState(t){const mode=qaMode();if(t.status==="canceled"||mode==="draft")return t;return {...t,status:"completed",subscription_id:t.subId,billing_period:{starts_at:periodStart,ends_at:periodEnd},details:{totals:{grand_total:"199"}},adjustments:mode==="refund"?[{action:"refund",status:"approved"}]:[]};}
 const customers=new Map([[premium,"cus_PremiumQA"],[starter,"cus_StarterQA"]]),usage=new Map(),looks=new Map(),objects=new Map(),pending=new Map();
 const json=(data,status=200)=>new Response(JSON.stringify(data),{status,headers:{"Content-Type":"application/json"}});
 const list=data=>({object:"list",data,has_more:false});
@@ -16,7 +22,7 @@ const userFor=t=>accounts.get(t.replace(/^Bearer /,""));
 const getId=(u,k)=>String(u.searchParams.get(k)||"").replace(/^eq\./,"");
 globalThis.fetch=async function(input,init){
  const u=new URL(typeof input==="string"?input:input instanceof URL?input.href:input.url);
- if(!["supabase.stylemuse.invalid","api.stripe.com","api.openai.com"].includes(u.hostname))return real(input,init);
+ if(!["supabase.stylemuse.invalid","api.stripe.com","api.openai.com","sandbox-api.paddle.com"].includes(u.hostname))return real(input,init);
  const req=new Request(input,init),method=req.method,path=u.pathname,auth=req.headers.get("authorization")||"";
  const body=async()=>req.json(),form=async()=>new URLSearchParams(await req.text());
  if(u.hostname==="supabase.stylemuse.invalid"){
@@ -32,6 +38,13 @@ globalThis.fetch=async function(input,init){
    return json({access_token:token,refresh_token:"refresh-"+token,expires_in:3600,user:accounts.get(token)});
   }
   if(auth!=="Bearer mock-service")return json({error:"forbidden"},403);
+  if(path==="/rest/v1/sm_paddle_preview_checkout"){
+   if(method==="POST"){const d=await body();if([...paddleAttempts.values()].some(x=>x.user_id===d.user_id&&!x.closed_at))return json({error:"duplicate"},409);const row={...d,customer_id:null,transaction_id:null,closed_at:null};paddleAttempts.set(d.id,row);return json([row],201);}
+   if(method==="PATCH"){const id=getId(u,"id"),row=paddleAttempts.get(id);if(!row)return json([]);const next={...row,...await body()};paddleAttempts.set(id,next);return json([next]);}
+   return json([...paddleAttempts.values()].filter(x=>x.user_id===getId(u,"user_id")&&!x.closed_at).slice(0,1));
+  }
+  if(path==="/rest/v1/sm_paddle_preview_customer"){if(method==="POST"){const d=await body();paddleCustomers.set(d.user_id,d);return json([d],201);}const d=paddleCustomers.get(getId(u,"user_id"));return json(d?[d]:[]);}
+  if(path==="/rest/v1/sm_paddle_preview_events"){const d=await body();paddleEvents.set(d.event_id,d);return new Response(null,{status:201});}
   if(path==="/rest/v1/rpc/sm_reserve_usage"){
    const d=await body(),key=d.p_user+":"+d.p_feature,used=usage.get(key)||0;
    if(used>=d.p_limit)return json(false);
@@ -65,6 +78,20 @@ globalThis.fetch=async function(input,init){
    if(method==="DELETE"){objects.delete(k);return json({});}
    return objects.has(k)?new Response(objects.get(k),{headers:{"Content-Type":"image/jpeg"}}):json({error:"not found"},404);
   }
+ }
+ if(u.hostname==="sandbox-api.paddle.com"){
+  if(auth!=="Bearer pdl_sdbx_mock")return json({error:{code:"forbidden"}},403);
+  if(path.startsWith("/prices/")){const p=priceFixture(path.split("/").pop());return p?json({data:p}):json({error:{code:"not_found"}},404);}
+  if(path==="/customers"&&method==="GET")return json({data:[...paddleCustomers.values()].filter(x=>x.email===u.searchParams.get("email"))});
+  if(path==="/customers"&&method==="POST"){const d=await body();return json({data:{id:pid("ctm"),email:d.email,status:"active"}},201);}
+  if(path.startsWith("/customers/")&&path.endsWith("/portal-sessions"))return json({data:{customer_id:path.split("/")[2],urls:{general:{overview:"https://sandbox-customer-portal.paddle.com/test"}}}},201);
+  if(path.startsWith("/customers/")){const id=path.split("/")[2],row=[...paddleCustomers.values()].find(x=>x.customer_id===id);const a=[...accounts.values()].find(x=>x.id===row?.user_id);return a?json({data:{id,email:a.email,status:"active"}}):json({error:{code:"not_found"}},404);}
+  if(path==="/subscriptions")return json({data:[]});
+  if(path.startsWith("/subscriptions/")){const id=path.split("/")[2],t=[...paddleTransactions.values()].find(x=>x.subId===id);if(!t)return json({error:{code:"not_found"}},404);return json({data:{id,customer_id:t.customer_id,status:qaMode()==="past_due"?"past_due":qaMode()==="canceled"?"canceled":"active",current_billing_period:{starts_at:periodStart,ends_at:periodEnd},items:t.items,created_at:periodStart}});}
+  if(path==="/transactions"&&method==="POST"){const d=await body(),id=pid("txn");const t={id,customer_id:d.customer_id,collection_mode:"automatic",items:d.items.map(x=>({price:{id:x.price_id},quantity:x.quantity})),status:"draft",subId:pid("sub")};paddleTransactions.set(id,t);return json({data:t},201);}
+  if(path==="/transactions")return json({data:[...paddleTransactions.values()].map(txState)});
+  if(path.startsWith("/transactions/")){const id=path.split("/")[2],t=paddleTransactions.get(id);if(!t)return json({error:{code:"not_found"}},404);if(method==="PATCH"){const d=await body();t.status=d.status;return json({data:t});}return json({data:txState(t)});}
+  return json({error:{code:"forbidden"}},403);
  }
  if(u.hostname==="api.stripe.com"){
   if(auth!=="Bearer sk_test_mock")return json({error:"forbidden"},403);

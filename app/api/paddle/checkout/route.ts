@@ -1,10 +1,10 @@
 import {NextRequest,NextResponse} from "next/server";
 import {verifiedUser,trustedOrigin,error,noStore} from "../../../lib/access";
-import {paddleSelected,preparePaddleCheckout,cancelPendingPaddleCheckout,paddleCheckoutStatus,PaddleFlowError} from "../../../lib/paddle-billing";
+import {paddleSelected,paddleFulfillmentEnabled,preparePaddleCheckout,cancelPendingPaddleCheckout,paddleCheckoutStatus,PaddleFlowError} from "../../../lib/paddle-billing";
 export const dynamic="force-dynamic";
 export const runtime="nodejs";
 const failure=(e:unknown)=>e instanceof PaddleFlowError?error(e.message,e.status):error("Paddle checkout temporarily unavailable.",503);
-export async function GET(req:NextRequest){if(!paddleSelected())return error("Sandbox checkout disabled.",404);try{const u=await verifiedUser(req);if(!u)return error("Sign in first.",401);const state=await paddleCheckoutStatus(u.id);return NextResponse.json({pending:state.pending,subscription:state.subscription?{status:state.subscription.status,plan:state.subscription.paddlePlan,verified:state.subscription.verifiedPaid}:null},{headers:noStore});}catch(e){return failure(e);}}
+export async function GET(req:NextRequest){if(!paddleSelected())return error("Sandbox checkout disabled.",404);try{const u=await verifiedUser(req);if(!u)return error("Sign in first.",401);const state=await paddleCheckoutStatus(u.id);return NextResponse.json({pending:state.pending,fulfillmentEnabled:paddleFulfillmentEnabled(),subscription:state.subscription?{status:state.subscription.status,plan:state.subscription.paddlePlan,verified:state.subscription.verifiedPaid}:null},{headers:noStore});}catch(e){return failure(e);}}
 export async function POST(req:NextRequest){
  if(!paddleSelected())return error("Sandbox checkout disabled.",404);
  if(!trustedOrigin(req))return error("Invalid request origin.",403);

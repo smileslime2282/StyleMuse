@@ -76,8 +76,8 @@ async function subscriptionFor(row:Attempt):Promise<PaddleSubscription|null>{
  const t=await paddleRequest("/transactions/"+row.transaction_id+"?include=adjustments");
  if(!ownedTransaction(t,row)||t.status!=="completed"||!entity(t.subscription_id,"sub"))return null;
  const s=await paddleRequest("/subscriptions/"+t.subscription_id);
- if(s.id!==t.subscription_id||s.customer_id!==row.customer_id||!priceMatch(s.items,row.price_id))return null;
- const plan=pricePlan(row.price_id);
+ if(s.id!==t.subscription_id||s.customer_id!==row.customer_id)return null;
+ const plan=priceMatch(s.items,row.price_id)?pricePlan(row.price_id):null;
  return {provider:"paddle",id:s.id,customer:s.customer_id,status:s.status,paddlePlan:plan,verifiedPaid:!!plan&&await activePaid(row,t,s),cancel_at_period_end:s.scheduled_change?.action==="cancel",created:Math.floor(stamp(s.created_at)/1000)||0};
 }
 export async function paddleSubscriptions(userId:string){config();const rows=await attempts(userId);if(!rows.length)return [];const s=await subscriptionFor(rows[0]);return s?[s]:[];}

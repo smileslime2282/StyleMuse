@@ -54,3 +54,33 @@ jobs:
             cat /tmp/stylemuse-qa.log
             exit 1
           fi
+
+      - name: Isolated Paddle integration checks
+        shell: bash
+        env:
+          PADDLE_ENVIRONMENT: sandbox
+          PADDLE_API_KEY: pdl_sdbx_mock
+          NEXT_PUBLIC_PADDLE_CLIENT_TOKEN: test_mock
+          PADDLE_WEBHOOK_SECRET: mock-webhook
+          PADDLE_FULFILLMENT_ENABLED: "true"
+          PADDLE_STARTER_MONTH_PRICE_ID: pri_00000000000000000000000001
+          PADDLE_STARTER_YEAR_PRICE_ID: pri_00000000000000000000000002
+          PADDLE_PRO_MONTH_PRICE_ID: pri_00000000000000000000000003
+          PADDLE_PRO_YEAR_PRICE_ID: pri_00000000000000000000000004
+          PADDLE_ADVANCED_MONTH_PRICE_ID: pri_00000000000000000000000005
+          PADDLE_ADVANCED_YEAR_PRICE_ID: pri_00000000000000000000000006
+          PADDLE_QA_SCENARIO_FILE: /tmp/stylemuse-paddle-scenario
+        run: |
+          set -euo pipefail
+          echo draft > "$PADDLE_QA_SCENARIO_FILE"
+          STYLEMUSE_TEST_MOCKS=1 NODE_OPTIONS="--require=$PWD/tests/mock-upstreams.cjs" npm run start -- --hostname 127.0.0.1 --port 3101 > /tmp/stylemuse-paddle-qa.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in {1..30}; do
+            if curl -fsS http://127.0.0.1:3101/api/account >/dev/null; then break; fi
+            sleep 2
+          done
+          if ! node --test tests/paddle-integration.mjs; then
+            cat /tmp/stylemuse-paddle-qa.log
+            exit 1
+          fi
