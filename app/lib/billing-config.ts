@@ -6,8 +6,7 @@ export function billingConfig():BillingConfig|null{
  if(!starterPrice||starterPrice===price||!/^price_[A-Za-z0-9_]+$/.test(starterPrice))return null;
  if(!key||!price||!/^price_[A-Za-z0-9_]+$/.test(price))return null;
  if(process.env.VERCEL_ENV==="preview"&&key.startsWith("sk_test_"))return {environment:"preview",key,price,starterPrice,live:false,managed:process.env.STYLEMUSE_TEST_MANAGED_PAYMENTS==="true",portal:"bpc_1Uj5V393G5IAnBrz1vvjozyW"};
- // A live key alone NEVER activates billing. Requires explicit owner-approved switch.
- if(process.env.VERCEL_ENV==="production"&&process.env.STYLEMUSE_LIVE_BILLING_ENABLED==="true"&&key.startsWith("sk_live_")&&process.env.STYLEMUSE_LIVE_MANAGED_PAYMENTS==="true")return {environment:"production",key,price,starterPrice,live:true,managed:true,portal:null};
+ // Stripe is test-only; the chosen commercial provider is Paddle. Never enable old live Stripe configuration.
  return null;
 }
 export function stripeHeaders(c:BillingConfig){return {Authorization:"Bearer "+c.key,...(c.managed?{"Stripe-Version":"2025-03-31.basil"}:{})};}

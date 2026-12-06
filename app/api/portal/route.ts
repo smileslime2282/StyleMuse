@@ -2,11 +2,12 @@ import {NextRequest,NextResponse} from "next/server";
 import {trustedOrigin,verifiedUser,subscriptions,error} from "../../lib/access";
 import {paddleSelected,paddlePortal,PaddleFlowError} from "../../lib/paddle-billing";
 import {billingConfig,allowedBillingOrigin} from "../../lib/billing-config";
+import {paddleRuntime} from "../../lib/paddle-environment";
 export async function POST(req:NextRequest){
  try{
  const origin=trustedOrigin(req);
  if(paddleSelected()){
- if(!origin)return error("Invalid request origin.",403);
+ if(!origin||paddleRuntime()?.mode==="production"&&!["https://getstylemuse.app","https://www.getstylemuse.app"].includes(origin))return error("Invalid request origin.",403);
  const u=await verifiedUser(req);if(!u)return NextResponse.redirect(origin+"/account",303);
  try{return NextResponse.redirect(await paddlePortal(u),303);}catch(e){return error(e instanceof PaddleFlowError?e.message:"Paddle portal unavailable.",503);}
  }

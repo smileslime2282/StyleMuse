@@ -1,14 +1,15 @@
 import {NextResponse} from "next/server";
 import {paddleFulfillmentEnabled} from "../../../lib/paddle-billing";
+import {paddleRuntime} from "../../../lib/paddle-environment";
 import {createHmac,timingSafeEqual} from "node:crypto";
 export const runtime="nodejs";
 export const dynamic="force-dynamic";
 const events=new Set(["transaction.canceled","transaction.completed","transaction.past_due","transaction.payment_failed","subscription.activated","subscription.canceled","subscription.created","subscription.past_due","subscription.paused","subscription.resumed","subscription.updated","adjustment.created","adjustment.updated"]);
 const reply=(status:number,body:object)=>NextResponse.json(body,{status,headers:{"Cache-Control":"no-store"}});
-export async function GET(){if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});return reply(200,{receiptEndpoint:true,signatureConfigured:!!process.env.PADDLE_WEBHOOK_SECRET,fulfillmentEnabled:paddleFulfillmentEnabled()});}
+export async function GET(){if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});return reply(200,{receiptEndpoint:true,signatureConfigured:!!paddleRuntime()?.secret,fulfillmentEnabled:paddleFulfillmentEnabled()});}
 export async function POST(req:Request){
- if(process.env.VERCEL_ENV!=="preview")return new NextResponse(null,{status:404});
- const secret=process.env.PADDLE_WEBHOOK_SECRET,url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
+ const c=paddleRuntime();if(!c)return new NextResponse(null,{status:404});
+ const secret=c.secret,url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!secret||!url||!key)return reply(503,{error:"Webhook not configured"});
  const signature=req.headers.get("paddle-signature")||"";
  if(signature.length>2048)return reply(401,{error:"Invalid signature"});
@@ -29,7 +30,7 @@ export async function POST(req:Request){
  const prefix=e.event_type.startsWith("transaction.")?"txn_":e.event_type.startsWith("subscription.")?"sub_":"adj_";
  if(typeof e.event_id!=="string"||!/^evt_[a-zA-Z0-9]{1,60}$/.test(e.event_id)||typeof e.data?.id!=="string"||!e.data.id.startsWith(prefix)||!/^(txn|sub|adj)_[a-zA-Z0-9]{1,60}$/.test(e.data.id)||typeof e.occurred_at!=="string"||!Number.isFinite(Date.parse(e.occurred_at)))return reply(400,{error:"Invalid event"});
  // Only persist the minimal receipt, not customer addresses, emails or full payment payloads.
- const r=await fetch(url+"/rest/v1/sm_paddle_preview_events?on_conflict=event_id",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({event_id:e.event_id,event_type:e.event_type,subject_id:e.data.id,occurred_at:e.occurred_at}),cache:"no-store",signal:AbortSignal.timeout(3000)});
+ const r=await fetch(url+"/rest/v1/"+c.tablePrefix+"events?on_conflict=event_id",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json",Prefer:"resolution=ignore-duplicates,return=minimal"},body:JSON.stringify({event_id:e.event_id,event_type:e.event_type,subject_id:e.data.id,occurred_at:e.occurred_at}),cache:"no-store",signal:AbortSignal.timeout(3000)});
  if(!r.ok)return reply(503,{error:"Receipt storage unavailable"});
  return reply(200,{received:true});
  }catch{return reply(503,{error:"Webhook unavailable"});}
