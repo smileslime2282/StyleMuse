@@ -12,6 +12,7 @@ const authHeaders={apikey:role,Authorization:"Bearer "+role,"Content-Type":"appl
 const stripeHeaders={Authorization:"Bearer "+process.env.STRIPE_SECRET_KEY,"Content-Type":"application/x-www-form-urlencoded"};
 let userId="",customer="",session="",subscription="",look="",cookie="";
 const cleanups=[];
+const checkoutOnly=process.env.STYLEMUSE_CHECKOUT_SMOKE==="1";
 let checkoutFailed=false;
 const log=(s)=>console.log("[STYLEMUSE_REAL_SMOKE] "+s);
 async function checked(r,label,expected=[200,201]){
@@ -31,7 +32,7 @@ async function post(path,data){
 function getCookie(r){return r.headers.getSetCookie().map(x=>x.split(";")[0]).join("; ");}
 const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3199"],{env:process.env,stdio:["ignore","ignore","pipe"]});
 // Only relay explicitly sanitized checkout diagnostics, never raw provider responses or tokens.
-let stderrBuffer="";server.stderr.on("data",chunk=>{stderrBuffer+=String(chunk);const lines=stderrBuffer.split("\n");stderrBuffer=lines.pop()||"";for(const line of lines){const match=line.match(/\[STYLEMUSE_CHECKOUT\]\s*(\{[^\n]*\})/);if(match)try{const x=JSON.parse(match[1]);if(/^[a-z_]+$/.test(x.stage)&&Number.isInteger(x.status)){const safe=v=>typeof v==="string"&&/^[a-zA-Z0-9_\[\].-]{1,80}$/.test(v)?v:undefined;log("Checkout diagnostic "+JSON.stringify({stage:x.stage,status:x.status,code:safe(x.code),param:safe(x.param),type:safe(x.type),category:safe(x.category),expiresIn:Number.isFinite(x.expiresIn)?x.expiresIn:undefined}));}}catch{}}if(stderrBuffer.length>4000)stderrBuffer="";});
+let stderrBuffer="";server.stderr.on("data",chunk=>{stderrBuffer+=String(chunk);const lines=stderrBuffer.split("\n");stderrBuffer=lines.pop()||"";for(const line of lines){const match=line.match(/\[STYLEMUSE_CHECKOUT\]\s*(\{[^\n]*\})/);if(match)try{const x=JSON.parse(match[1]);if(/^[a-z_]+$/.test(x.stage)&&Number.isInteger(x.status)){const safe=v=>typeof v==="string"&&/^[a-zA-Z0-9_\[\].-]{1,80}$/.test(v)?v:undefined;log("Checkout diagnostic "+JSON.stringify({stage:x.stage,status:x.status,code:safe(x.code),param:safe(x.param),type:safe(x.type),category:safe(x.category),expiresIn:Number.isFinite(x.expiresIn)?x.expiresIn:undefined,taxReason:safe(x.taxReason),diagnosticWords:typeof x.diagnosticWords==="string"&&/^[a-z_ ]{0,800}$/.test(x.diagnosticWords)?x.diagnosticWords:undefined}));}}catch{}}if(stderrBuffer.length>4000)stderrBuffer="";});
 try{
  let ready=false;
  for(let i=0;i<30;i++){try{if((await app("/api/account")).status===200){ready=true;break;}}catch{}await delay(1000);}
@@ -62,6 +63,10 @@ try{
  const sub=await stripe("subscriptions","POST",{customer,"items[0][price]":starterPrice,default_payment_method:payment.id,payment_behavior:"error_if_incomplete","metadata[stylemuse_user_id]":userId});
  subscription=sub.id;assert.equal(sub.livemode,false);assert.equal(sub.status,"active");
  const starter=await (await checked(await app("/api/usage"),"Verified Starter allowance")).json();assert.equal(starter.plan,"starter");assert.equal(starter.premium,false);assert.deepEqual(starter.usage.map(x=>x.limit),[1,1,3]);
+ if(checkoutOnly){log("PASS actual Starter subscription at EUR 1.99 and entitlement; skipping AI calls");
+ const changed=await stripe("subscriptions/"+subscription,"POST",{"items[0][id]":sub.items.data[0].id,"items[0][price]":price,proration_behavior:"none"});assert.equal(changed.status,"active");assert.equal((await (await checked(await app("/api/usage"),"Premium allowance")).json()).plan,"premium");log("PASS actual upgrade entitlement");
+ await stripe("subscriptions/"+subscription,"DELETE");subscription="";assert.equal((await (await checked(await app("/api/usage"),"Cancelled subscription allowance")).json()).plan,"none");log("PASS cancellation removes entitlement; no AI charge");
+ }else{
  const analysis=await (await checked(await app("/api/analyze",{method:"POST",body:fd()}),"Real AI analysis")).json();assert.equal(typeof analysis.hairstyle,"string");assert.ok(analysis.hairstyle.length>0);log("PASS actual AI analysis of synthetic illustration");
  const preview=await (await checked(await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)}),"Real AI preview")).json();assert.match(preview.image,/^data:image\/jpeg;base64,/);const imageBytes=Buffer.from(preview.image.split(",")[1],"base64");assert.ok(imageBytes.length>1000);const generatedMetadata=await sharp(imageBytes).metadata();assert.equal(generatedMetadata.format,"jpeg");assert.equal(generatedMetadata.width,1024);assert.equal(generatedMetadata.height,1536);log("PASS actual AI image generation and 1024x1536 portrait output");
  assert.equal((await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)})).status,429);log("PASS real database quota enforcement without second image charge");
@@ -78,6 +83,7 @@ try{
  log("PASS actual Stripe Sandbox billing portal");
  const remove=await checked(await app("/api/looks?id="+look,{method:"DELETE"}),"Delete test look");look="";assert.equal(remove.status,200);
  log("PASS actual gallery deletion");
+ }
 }finally{
  // Only resources made for this isolated test are cleaned up.
  if(look&&cookie)try{await checked(await app("/api/looks?id="+look,{method:"DELETE"}),"QA look cleanup");}catch{cleanups.push("test look");}
