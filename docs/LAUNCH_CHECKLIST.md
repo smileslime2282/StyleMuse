@@ -54,3 +54,8 @@ The main production domain remains unchanged; the old public deployment does not
 ## 6 December — provider regression investigation
 - Commit `4786e16c827fdc5ec0ee18b163adb84fb04a9367` passed GitHub Actions run 47571079669 and preview deployment dpl_foqz28V9K426zFTYHnU6BTX3FYUS. The actual provider smoke on dpl_CPufYKdqMBuy5jxwDkes9dPmxfnN passed all service health checks and actual login, then failed at sandbox hosted checkout HTTP 502; isolated cleanup passed. The latest actual AI image generation was not reached. Do not mark the commercial release ready.
 - Added non-sensitive, stage-only checkout diagnostics and a portrait dimension assertion to the explicit smoke test; rerun in sandbox before releasing.
+
+## 6 December — support contact and final provider results
+- Owner supplied getstylemuse@gmail.com as the StyleMuse contact address. Added to studio, account, pricing and privacy notice; mailbox delivery and ownership not independently tested. Public production remains unchanged.
+- Actual provider test on commit e2bd09daa5e7ef5d92a3696cb4839b90b5982a45 (deployment dpl_5rsefHSXJkFs259BQLDMMjRK1GH9) verified real AI portrait 1024x1536, quota, private gallery, test subscription and portal; hosted Checkout rejected with Stripe HTTP 400, invalid_request_error, tax category. Do not enable live billing.
+- Recommended next: create Resend account with business contact email, verify sending domain, connect Supabase via https://supabase.com/partners/resend, configure exact auth redirect URLs, and test email confirmation/recovery with actual inbox. Do not store credentials in GitHub or share them in chat.

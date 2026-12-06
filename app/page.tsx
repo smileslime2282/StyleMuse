@@ -335,6 +335,6 @@ async function sendChat(e?:any){
     </a>
   </div>
 </section>
-    <footer><InstallApp/><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>{t.nav}</p><a className="pricingNavLink" href="/pricing">{ui.plans} ✦</a><p><a href="/privacy">{ui.photoData}</a> · <a href="/account">{ui.account}</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
+    <footer><InstallApp/><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>{t.nav}</p><a className="pricingNavLink" href="/pricing">{ui.plans} ✦</a><p><a href="/privacy">{ui.photoData}</a> · <a href="/account">{ui.account}</a></p><p><a href="mailto:getstylemuse@gmail.com">getstylemuse@gmail.com</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
  </main>
 }
