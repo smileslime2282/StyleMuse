@@ -15,7 +15,7 @@ export async function verifiedUser(req:NextRequest){
  const token=req.cookies.get("sm_session")?.value;
  const url=process.env.SUPABASE_URL, key=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY;
  if(!token||!url||!key)return null;
- const res=await fetch(url+"/auth/v1/user",{headers:{apikey:key,Authorization:"Bearer "+token},cache:"no-store"});
+ const res=await fetch(url+"/auth/v1/user",{headers:{apikey:key,Authorization:"Bearer "+token},cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(!res.ok)return null;
  const u=await res.json();
  return typeof u.id==="string"&&/^[a-f0-9-]{36}$/i.test(u.id)&&typeof u.email==="string"&&u.email_confirmed_at?{id:u.id as string,email:u.email as string}:null;

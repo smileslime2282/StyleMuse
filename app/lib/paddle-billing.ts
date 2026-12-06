@@ -1,11 +1,11 @@
 import "server-only";
 import {randomUUID} from "node:crypto";
 import {paddlePageConfig} from "./paddle-page-config";
+import {paddleId as entity,priceMatch,ownedTransaction,stamp,activePaid} from "./paddle-payment-proof";
 export type PaddlePlan="starter"|"premium"|"advanced";
 type User={id:string;email:string};
 type Attempt={id:string;user_id:string;price_id:string;customer_id:string|null;transaction_id:string|null;closed_at:string|null};
 export type PaddleSubscription={provider:"paddle";id:string;customer:string;status:string;paddlePlan:PaddlePlan|null;verifiedPaid:boolean;cancel_at_period_end:boolean;created:number};
-const entity=(v:unknown,prefix:string):v is string=>typeof v==="string"&&new RegExp("^"+prefix+"_[a-z0-9]{26}$").test(v);
 export const paddleSelected=()=>process.env.VERCEL_ENV==="preview"&&!!(process.env.PADDLE_ENVIRONMENT||process.env.NEXT_PUBLIC_PADDLE_CLIENT_TOKEN);
 export const paddleFulfillmentEnabled=()=>paddleSelected()&&process.env.PADDLE_ENVIRONMENT==="sandbox"&&process.env.PADDLE_FULFILLMENT_ENABLED==="true";
 export class PaddleFlowError extends Error{constructor(public status:number,message:string){super(message);}}
@@ -48,29 +48,10 @@ async function ownedCustomer(user:User){
  await db("sm_paddle_preview_customer",{},"POST",{user_id:user.id,customer_id:c.id});
  return c.id as string;
 }
-const priceMatch=(items:any,price:string)=>Array.isArray(items)&&items.length===1&&items[0].quantity===1&&(items[0].price?.id||items[0].price_id)===price;
 const pricePlan=(id:string):PaddlePlan|null=>{
  const plans=[["starter",process.env.PADDLE_STARTER_MONTH_PRICE_ID,process.env.PADDLE_STARTER_YEAR_PRICE_ID],["premium",process.env.PADDLE_PRO_MONTH_PRICE_ID,process.env.PADDLE_PRO_YEAR_PRICE_ID],["advanced",process.env.PADDLE_ADVANCED_MONTH_PRICE_ID,process.env.PADDLE_ADVANCED_YEAR_PRICE_ID]];
  return (plans.find(p=>p.slice(1).includes(id))?.[0] as PaddlePlan|undefined)||null;
 };
-function ownedTransaction(t:any,row:Attempt){return entity(t?.id,"txn")&&t.id===row.transaction_id&&entity(t.customer_id,"ctm")&&t.customer_id===row.customer_id&&t.collection_mode==="automatic"&&priceMatch(t.items,row.price_id);}
-function noRefund(t:any){
- return (t.adjustments===undefined||t.adjustments===null||Array.isArray(t.adjustments))&&!(t.adjustments||[]).some((a:any)=>["refund","chargeback","chargeback_warning"].includes(a.action)&&!["rejected","reversed"].includes(a.status));
-}
-const paid=(t:any)=>t?.status==="completed"&&Number(t.details?.totals?.grand_total)>0&&noRefund(t);
-const stamp=(v:unknown)=>typeof v==="string"?Date.parse(v):NaN;
-async function activePaid(row:Attempt,t:any,s:any){
- if(s.status!=="active"||!Number.isFinite(stamp(s.current_billing_period?.starts_at))||!(stamp(s.current_billing_period?.ends_at)>Date.now()))return false;
- const start=stamp(s.current_billing_period.starts_at),end=stamp(s.current_billing_period.ends_at);
- if(t.billing_period&&stamp(t.billing_period.starts_at)===start&&stamp(t.billing_period.ends_at)===end)return paid(t);
- if(!t.billing_period&&Math.abs(start-stamp(t.billed_at||t.updated_at))<3600000)return paid(t);
- const list=await paddleRequest("/transactions?"+new URLSearchParams({subscription_id:s.id,status:"completed",per_page:"30"}));
- if(!Array.isArray(list))return false;
- const current=list.find(x=>entity(x.id,"txn")&&x.subscription_id===s.id&&x.customer_id===row.customer_id&&priceMatch(x.items,row.price_id)&&stamp(x.billing_period?.starts_at)===start&&stamp(x.billing_period?.ends_at)===end);
- if(!current)return false;
- const verified=await paddleRequest("/transactions/"+current.id+"?include=adjustments");
- return verified.id===current.id&&verified.subscription_id===s.id&&verified.customer_id===row.customer_id&&priceMatch(verified.items,row.price_id)&&paid(verified);
-}
 async function subscriptionFor(row:Attempt):Promise<PaddleSubscription|null>{
  if(!row.transaction_id||!row.customer_id)return null;
  const t=await paddleRequest("/transactions/"+row.transaction_id+"?include=adjustments");
@@ -78,7 +59,7 @@ async function subscriptionFor(row:Attempt):Promise<PaddleSubscription|null>{
  const s=await paddleRequest("/subscriptions/"+t.subscription_id);
  if(s.id!==t.subscription_id||s.customer_id!==row.customer_id)return null;
  const plan=priceMatch(s.items,row.price_id)?pricePlan(row.price_id):null;
- return {provider:"paddle",id:s.id,customer:s.customer_id,status:s.status,paddlePlan:plan,verifiedPaid:!!plan&&await activePaid(row,t,s),cancel_at_period_end:s.scheduled_change?.action==="cancel",created:Math.floor(stamp(s.created_at)/1000)||0};
+ return {provider:"paddle",id:s.id,customer:s.customer_id,status:s.status,paddlePlan:plan,verifiedPaid:!!plan&&await activePaid(row,t,s,path=>paddleRequest(path)),cancel_at_period_end:s.scheduled_change?.action==="cancel",created:Math.floor(stamp(s.created_at)/1000)||0};
 }
 export async function paddleSubscriptions(userId:string){config();const rows=await attempts(userId);if(!rows.length)return [];const s=await subscriptionFor(rows[0]);return s?[s]:[];}
 async function close(row:Attempt){await db("sm_paddle_preview_checkout",{id:"eq."+row.id,closed_at:"is.null"},"PATCH",{closed_at:new Date().toISOString()});}

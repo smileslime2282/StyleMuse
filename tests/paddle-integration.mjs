@@ -33,7 +33,7 @@ test("isolated Paddle owned checkout, six prices, duplicate lock, paid period, r
  assert.equal((await body(await get("/api/usage",other),200)).plan,"none");
  const portal=await req("/api/portal",{method:"POST",headers:{Cookie:cookie}});assert.equal(portal.status,303);assert.match(portal.headers.get("location"),/^https:\/\/sandbox-customer-portal\.paddle\.com\//);
  assert.equal((await post("/api/paddle/checkout",{priceId:price},cookie)).status,409);
- mode("refund");assert.equal((await body(await get("/api/usage",cookie),200)).plan,"none");
+ for(const status of ["refund","chargeback","uncaptured","balance_due","expired"]){mode(status);assert.equal((await body(await get("/api/usage",cookie),200)).plan,"none",status);}
  mode("past_due");assert.equal((await body(await get("/api/usage",cookie),200)).plan,"none");
  mode("canceled");assert.equal((await body(await get("/api/usage",cookie),200)).plan,"none");
  const raw=JSON.stringify({event_id:"evt_"+("0".repeat(26)),event_type:"transaction.completed",occurred_at:new Date().toISOString(),data:{id:next.transactionId}});
