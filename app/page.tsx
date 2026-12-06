@@ -7,12 +7,14 @@ import {otherStudioRows} from "./lib/studio-other";
 import {actionText} from "./lib/studio-actions";
 import {creditText} from "./lib/credit-locale";
 import InstallApp from "./components/InstallApp";
-import LiveMirror from "./components/LiveMirror";
+import dynamic from "next/dynamic";
+import {chatText} from "./lib/chat-locale";
 import Image from "next/image";
 import {compressPhoto,photoDataUrl,inspectPhoto} from "./lib/photo-client";
 import {extraText} from "./lib/studio-extras";
 import {accountUser,authenticatedFetch} from "./lib/client-auth";
 import { useEffect, useMemo, useRef, useState } from "react";
+const LiveMirror=dynamic(()=>import("./components/LiveMirror"),{ssr:false,loading:()=>null});
 
 const translations: Record<string, Record<string,string>> = {
  en:{nav:"Your personal hair stylist",tag:"THE HAIR EDIT, MADE PERSONAL",title:"Find the hairstyle that feels like you.",intro:"Get thoughtful hairstyle ideas based on your face shape, hair texture and everyday routine — plus clear steps to recreate the look at home.",start:"Create my hair plan",upload:"Upload a front-facing photo",uploadHint:"Natural light works best. No filters, sunglasses or heavy angles.",texture:"Natural hair texture",straight:"Straight",wavy:"Wavy",curly:"Curly",coily:"Coily / tightly curled",density:"Hair density",fine:"Fine",medium:"Medium",thick:"Thick",face:"Face shape (optional)",unknown:"Not sure",oval:"Oval",round:"Round",square:"Square",heart:"Heart",oblong:"Oblong",diamond:"Diamond",length:"Current length",short:"Short",shoulder:"Shoulder length",long:"Long",time:"Daily styling time",five:"5 minutes or less",ten:"About 10 minutes",twenty:"15–20 minutes",more:"30+ minutes",vibe:"Desired vibe",natural:"Natural & effortless",polished:"Elegant & polished",playful:"Trendy & playful",romantic:"Soft & romantic",bold:"Bold & edgy",analyze:"Analyze my photo ✦",loading:"Your stylist is thinking…",result:"Your StyleMuse hair plan",privacy:"Your photo is sent securely for this analysis and is not saved by this demo. Avoid uploading photos of anyone else without their permission.",error:"We couldn't analyze that photo. Please try a clearer, front-facing image.",demo:"Demo mode: add an API key to enable real AI photo analysis.",why:"Why this could suit you",routine:"Your at-home routine",tools:"What you'll need",salon:"What to ask your stylist",disclaimer:"AI suggestions are creative guidance, not a guarantee. Face-shape labels are approximate; personal taste, hair health and professional advice matter most.",language:"Language"},
@@ -95,6 +97,9 @@ const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
 const [chatInput,setChatInput]=useState("");
 const [chatBusy,setChatBusy]=useState(false);
+const [chatContext,setChatContext]=useState(false),[chatError,setChatError]=useState("");
+const chatLabel=(key:string)=>chatText(lang,key);
+useEffect(()=>{setChatContext(false)},[result]);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
  const ui=getLabels(lang);
  const action=(en:string)=>actionText(lang,en);
@@ -194,15 +199,15 @@ async function sendChat(e?:any){
 
   const message=chatInput.trim();
   if(!message||chatBusy||chatLock.current)return;
-  if(signedIn!==true){setChatMessages([{role:"assistant",content:"Please sign in with a verified email to chat."}]);return;}
+  if(signedIn!==true){setChatError(chatLabel("Please sign in first."));return;}
 
-  if(!allowed("chat")){setChatMessages(m=>[...m,{role:"assistant",content:creditIssue("chat")}]);return;}
+  if(!allowed("chat")){setChatError(creditIssue("chat"));return;}
   const next=[
-    ...chatMessages,
+    ...chatMessages.slice(-39),
     {role:"user" as const,content:message}
   ];
 
-  setChatMessages(next);
+  setChatMessages(next);setChatError("");
   setChatInput("");
   chatLock.current=true;setChatBusy(true);
 
@@ -212,7 +217,8 @@ async function sendChat(e?:any){
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
         messages:next.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1000)})),
-        language:lang
+        language:lang,
+        ...(chatContext&&result?{context:{hairstyle:String(result.hairstyle||"").slice(0,300),summary:String(result.summary||"").slice(0,600)}}:{})
       })
     });
 
@@ -227,13 +233,7 @@ async function sendChat(e?:any){
       {role:"assistant",content:data.reply}
     ]);
   }catch(err:any){
-    setChatMessages([
-      ...next,
-      {
-        role:"assistant",
-        content:err.message||"Please try again."
-      }
-    ]);
+    setChatMessages(chatMessages);setChatInput(message);setChatError(chatLabel("Message could not be sent. Check your connection and credits."));
   }finally{
     chatLock.current=false;setChatBusy(false);void refreshCredits();
   }
@@ -290,13 +290,14 @@ async function sendChat(e?:any){
 
 <div style={{position:"fixed",insetInlineEnd:18,bottom:"calc(18px + env(safe-area-inset-bottom, 0px))",zIndex:50,fontFamily:"inherit"}}>
   {chatOpen&&(
-    <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"var(--panel)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
+    <section aria-label={action("AI Stylist")} style={{width:"min(380px,calc(100vw - 36px))",height:540,maxHeight:"75dvh",background:"var(--panel)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
       <div style={{padding:"14px 16px",background:"#22201b",color:"#e8c987",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
         <strong>StyleMuse {action("AI Stylist")}</strong>
         <button type="button" aria-label={polish("Close AI stylist")} onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
       </div>
+      <div className="chatTools"><button type="button" className="secondary" disabled={chatBusy||!chatMessages.length} onClick={()=>{setChatMessages([]);setChatInput("");setChatError("");setChatContext(false)}}>{chatLabel("Clear conversation")}</button>{result&&<><label className="chatContext"><input type="checkbox" checked={chatContext} disabled={chatBusy} onChange={e=>setChatContext(e.target.checked)}/>{chatLabel("Use my hair recommendation")}</label><small>{chatLabel("Only the hairstyle name and summary are shared; no photo is sent.")}</small></>}</div>
       <div ref={chatScroll} role="log" aria-live="polite" style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}> 
-        {chatMessages.length===0&&<p style={{fontSize:14}}>{polish("Hi! Ask me about hairstyles and hair care.")}</p>}
+        {chatMessages.length===0&&<><p style={{fontSize:14}}>{polish("Hi! Ask me about hairstyles and hair care.")}</p>{result&&<div className="chatPrompts"><button type="button" className="secondary" disabled={chatBusy} onClick={()=>{setChatContext(true);setChatInput(chatLabel("How can I recreate this hairstyle at home?"))}}>{chatLabel("Ask about my styling routine")}</button><button type="button" className="secondary" disabled={chatBusy} onClick={()=>{setChatContext(true);setChatInput(chatLabel("What should I ask my hairstylist for?"))}}>{chatLabel("Ask about salon instructions")}</button></div>}</>}
         {chatMessages.map((m,i)=>(
           <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#d9b66e":"var(--surface)",color:m.role==="user"?"#17130d":"var(--ink)",fontSize:14,whiteSpace:"pre-wrap"}}>
             {m.content}
@@ -304,9 +305,10 @@ async function sendChat(e?:any){
         ))}
         {chatBusy&&<small>{action("Thinking…")}</small>}
       </div>
+      {chatError&&<p role="alert" className="privacy" style={{padding:"0 12px"}}>{chatError}</p>}
       {signedIn===true&&!allowed("chat")&&<p className="privacy" style={{padding:"0 12px"}}>{creditIssue("chat")}</p>}
       <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid var(--line)"}}>
-        <input aria-label={polish("Message to AI stylist")} value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={action("Ask your stylist…")} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:14}}/>
+        <input aria-label={polish("Message to AI stylist")} value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={action("Ask your stylist…")} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:16}}/>
         <button type="submit" aria-label={polish("Send message")} disabled={chatBusy||!chatInput.trim()||(signedIn===true&&!allowed("chat"))} style={{padding:"0 14px",border:0,borderRadius:10,background:"#d9b66e",color:"#17130d"}}>➤</button>
       </form>
     </section>

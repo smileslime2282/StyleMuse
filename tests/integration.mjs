@@ -38,7 +38,8 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  const analyzed=await photoRequest("/api/analyze",starterCookie);assert.equal(analyzed.status,200,await analyzed.clone().text());assert.equal((await analyzed.json()).hairstyle,"Soft waves");
  const image=await photoRequest("/api/try-on",starterCookie);assert.equal(image.status,200,await image.clone().text());assert.match((await image.json()).image,/^data:image\/jpeg;base64,/);
  assert.equal((await photoRequest("/api/try-on",starterCookie)).status,429);
- const chat=await post("/api/chat",{messages:[{role:"user",content:"How should I style my hair?"}],language:"en"},starterCookie);assert.equal(chat.status,200,await chat.clone().text());
+ assert.equal((await post("/api/chat",{messages:[{role:"user",content:"Hair?"}],context:{hairstyle:"Soft waves",summary:"x",photo:"invalid"}},starterCookie)).status,400);
+ const chat=await post("/api/chat",{messages:[{role:"user",content:"How should I style my hair?"}],language:"en",context:{hairstyle:"Soft waves",summary:"Simple style"}},starterCookie);assert.equal(chat.status,200,await chat.clone().text());
  assert.equal((await photoRequest("/api/analyze",starterCookie)).status,429);
  assert.equal((await post("/api/looks",{name:"Starter look",image:"data:image/jpeg;base64,/9j/2Q=="},starterCookie)).status,403);
  assert.equal((await post("/api/account/privacy",{action:"request",confirm:false},freeCookie)).status,400);

@@ -7,5 +7,5 @@ const nextConfig = {
  {key:"X-Frame-Options",value:"DENY"},
  {key:"Permissions-Policy",value:"camera=(self), microphone=(), geolocation=()"},
  {key:"Content-Security-Policy",value:"frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self' https://checkout.stripe.com https://billing.stripe.com"}
- ]}];}
+ ]}, {source:"/api/:path*",headers:[{key:"Cache-Control",value:"no-store"}]}, ...(process.env.VERCEL_ENV==="preview"?[{source:"/:path*",headers:[{key:"X-Robots-Tag",value:"noindex, nofollow"}]}]:[])];}
 }; export default nextConfig;
