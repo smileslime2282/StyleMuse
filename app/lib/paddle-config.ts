@@ -7,5 +7,5 @@ export function paddleSandboxConfig(){
  return {key,base:"https://sandbox-api.paddle.com",prices:paddleSandboxPrices};
 }
 export function validPaddlePrice(p:any,plan:keyof typeof paddleSandboxPrices){
- return p?.id===paddleSandboxPrices[plan]&&p.status==="active"&&p.unit_price?.currency_code==="EUR"&&p.unit_price?.amount===(plan==="starter"?"199":"799")&&p.billing_cycle?.interval==="month"&&p.billing_cycle?.frequency===1&&p.tax_mode==="inclusive"&&p.quantity?.minimum===1&&p.quantity?.maximum===1&&!p.trial_period;
+ return p?.id===paddleSandboxPrices[plan]&&p.status==="active"&&p.unit_price?.currency_code==="EUR"&&p.unit_price?.amount===(plan==="starter"?"199":"799")&&p.billing_cycle?.interval==="month"&&p.billing_cycle?.frequency===1&&p.tax_mode==="internal"&&p.quantity?.minimum===1&&p.quantity?.maximum===1&&!p.trial_period;
 }
