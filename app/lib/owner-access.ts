@@ -1,0 +1,1 @@
+export function isOwner(userId:string|undefined,env:Record<string,string|undefined>=process.env){const owner=env.STYLEMUSE_ADMIN_USER_ID;return env.STYLEMUSE_ADMIN_ENABLED==="true"&&typeof owner==="string"&&/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i.test(owner)&&typeof userId==="string"&&owner.toLowerCase()===userId.toLowerCase();}

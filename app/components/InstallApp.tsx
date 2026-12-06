@@ -1,9 +1,10 @@
 "use client";
 import {useEffect,useState} from "react";
+import {useLocale} from "../lib/locale";
 type InstallEvent=Event&{prompt:()=>Promise<void>;userChoice:Promise<{outcome:string}>};
 export default function InstallApp(){
- const [event,E]=useState<InstallEvent|null>(null),[show,S]=useState(false);
- useEffect(()=>{const handle=(e:Event)=>{e.preventDefault();E(e as InstallEvent);S(true)};window.addEventListener("beforeinstallprompt",handle);const installed=()=>S(false);window.addEventListener("appinstalled",installed);return()=>{window.removeEventListener("beforeinstallprompt",handle);window.removeEventListener("appinstalled",installed)}},[]);
- if(!show||!event)return null;
- return <button className="secondary" onClick={async()=>{try{await event.prompt();await event.userChoice;}finally{E(null);S(false);}}}>Install StyleMuse</button>
+ const {pick}=useLocale();const [event,E]=useState<InstallEvent|null>(null),[installed,I]=useState(false),[help,H]=useState(false);
+ useEffect(()=>{const display=window.matchMedia("(display-mode: standalone)");const update=()=>I(display.matches||Boolean((navigator as Navigator&{standalone?:boolean}).standalone));update();display.addEventListener("change",update);const handle=(e:Event)=>{e.preventDefault();E(e as InstallEvent)};const done=()=>{I(true);E(null);H(false)};window.addEventListener("beforeinstallprompt",handle);window.addEventListener("appinstalled",done);return()=>{display.removeEventListener("change",update);window.removeEventListener("beforeinstallprompt",handle);window.removeEventListener("appinstalled",done)}},[]);
+ if(installed)return null;
+ return <div className="installHelp"><button type="button" className="secondary" aria-expanded={help} onClick={async()=>{if(!event){H(v=>!v);return;}try{await event.prompt();const choice=await event.userChoice;if(choice.outcome==="accepted")I(true);else H(true);}catch{H(true)}finally{E(null)}}}>{pick("Install StyleMuse","Instaliraj StyleMuse","StyleMuse installieren")}</button>{help&&<div role="status"><p>{pick("Android: open your browser menu and choose Install app or Add to Home screen.","Android: u meniju pregledača izaberi Install app ili Add to Home screen.","Android: Browser-Menü öffnen und App installieren oder Zum Startbildschirm hinzufügen wählen.")}</p><p>{pick("iPhone: open in Safari, tap Share, then Add to Home Screen.","iPhone: otvori u Safari-ju, dodirni Share pa Add to Home Screen.","iPhone: in Safari öffnen, Teilen und Zum Home-Bildschirm wählen.")}</p><p>{pick("An internet connection is required for AI features. Installation availability depends on your browser.","AI funkcije zahtevaju internet. Dostupnost instalacije zavisi od pregledača.","KI-Funktionen brauchen Internet. Die Installation hängt vom Browser ab.")}</p></div>}</div>
 }

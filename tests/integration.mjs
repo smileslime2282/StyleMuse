@@ -26,6 +26,7 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  const signup=await post("/api/account",{action:"signup",email:"new@example.invalid",password:"test-password"});assert.equal(signup.status,200);assert.equal((await signup.json()).confirmation,true);
  const free=await post("/api/account",{action:"login",email:"free@example.invalid",password:"test-password"});
  assert.equal(free.status,200);assert.ok(free.headers.getSetCookie().every(x=>x.includes("HttpOnly")&&x.includes("Secure")));const freeCookie=cookies(free);
+ assert.equal((await get("/api/admin")).status,401);assert.equal((await get("/api/admin",freeCookie)).status,404);
  assert.equal((await (await get("/api/account",freeCookie)).json()).user.email,"free@example.invalid");
  assert.equal((await photoRequest("/api/analyze",freeCookie,false)).status,400);
  assert.equal((await photoRequest("/api/analyze",freeCookie,true,true)).status,400);
@@ -53,6 +54,7 @@ test("isolated StyleMuse beta account, quota, AI, gallery and billing flows",asy
  const repeat=await req("/api/checkout",{method:"POST",headers:{Cookie:freeCookie},body:new URLSearchParams({plan:"starter"})});assert.equal(repeat.status,303);assert.equal(repeat.headers.get("location"),checkout.headers.get("location"));
  assert.equal((await req("/api/checkout",{method:"POST",headers:{Cookie:freeCookie},body:new URLSearchParams({plan:"premium"})})).status,409);
  const paid=await post("/api/account",{action:"login",email:"premium@example.invalid",password:"test-password"});assert.equal(paid.status,200);const paidCookie=cookies(paid);
+ const owner=await get("/api/admin",paidCookie);assert.equal(owner.status,200);assert.equal((await owner.json()).limits.image.daily,20);assert.match(owner.headers.get("cache-control"),/no-store/);assert.equal((await get("/faq")).status,200);
  const paidSummary=await (await get("/api/usage",paidCookie)).json();assert.equal(paidSummary.premium,true);assert.equal(paidSummary.usage.find(x=>x.feature==="image").limit,8);
  const saved=await post("/api/looks",{name:"QA waves",image:"data:image/jpeg;base64,/9j/2Q=="},paidCookie);assert.equal(saved.status,201,await saved.clone().text());const {id}=await saved.json();
  assert.equal((await get("/api/looks?id="+id,freeCookie)).status,404);

@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   description:
     "Discover hairstyles made for you. Upload your photo, get personalized AI hairstyle recommendations and preview your new look with StyleMuse.",
   applicationName: "StyleMuse",
+  icons:{icon:"/icon.svg",apple:"/app-icon/192"},
   alternates:{canonical:"/"},
   appleWebApp:{capable:true,statusBarStyle:"default",title:"StyleMuse"},
   keywords: [
@@ -26,7 +27,7 @@ export const metadata: Metadata = {
     type: "website"
   },
   twitter: {
-    card: "summary",
+    card: "summary_large_image",
     title: "StyleMuse — Your Personal AI Hair Stylist",
     description:
       "Discover your next look with AI-powered hairstyle recommendations."

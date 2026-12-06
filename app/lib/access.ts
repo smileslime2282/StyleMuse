@@ -1,6 +1,7 @@
 import "server-only";
 import {NextRequest,NextResponse} from "next/server";
 import {planCatalog} from "./plan-catalog";
+import {aiBudget} from "./budget";
 import {billingConfig,stripeHeaders,allowedBillingOrigin} from "./billing-config";
 import {paddleSelected,paddleSubscriptions,paddleFulfillmentEnabled} from "./paddle-billing";
 export const noStore={"Cache-Control":"no-store"};
@@ -111,8 +112,8 @@ export async function reserve(req:NextRequest,feature:keyof typeof limits):Promi
  const env=process.env.VERCEL_ENV==="preview"?"preview":"production";
  const url=process.env.SUPABASE_URL,key=process.env.SUPABASE_SERVICE_ROLE_KEY;
  if(!url||!key)return error("AI access is not configured.",503);
- const limit=limits[feature];
- const res=await fetch(url+"/rest/v1/rpc/sm_reserve_usage",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_env:env,p_user:user.id,p_feature:feature,p_limit:planLimit(feature,plan),p_global_limit:limit[2]}),cache:"no-store"});
+ const cap=aiBudget()[feature];if(!cap.daily||!cap.monthly)return error("AI requests are temporarily paused. Please try again later.",503);
+ const res=await fetch(url+"/rest/v1/rpc/sm_reserve_usage_capped",{method:"POST",headers:{apikey:key,Authorization:"Bearer "+key,"Content-Type":"application/json"},body:JSON.stringify({p_env:env,p_user:user.id,p_feature:feature,p_limit:planLimit(feature,plan),p_global_limit:cap.daily,p_monthly_limit:cap.monthly}),cache:"no-store",signal:AbortSignal.timeout(6000)});
  if(!res.ok)return error("AI access is temporarily unavailable.",503);
  if(await res.json()!==true)return error("Usage limit reached. Try again after the limit resets, or explore Premium.",429);
  return null;

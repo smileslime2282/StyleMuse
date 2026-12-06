@@ -22,6 +22,8 @@ jobs:
       SUPABASE_PUBLISHABLE_KEY: mock-publishable
       SUPABASE_SERVICE_ROLE_KEY: mock-service
       OPENAI_API_KEY: sk-test-not-real
+      STYLEMUSE_ADMIN_ENABLED: "true"
+      STYLEMUSE_ADMIN_USER_ID: 00000000-0000-4000-8000-000000000002
       STRIPE_SECRET_KEY: sk_test_mock
       STRIPE_PRICE_ID: price_mock
     steps:

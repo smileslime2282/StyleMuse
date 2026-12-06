@@ -1,0 +1,17 @@
+import type {Metadata} from "next";
+import Link from "next/link";
+import LegalLinks from "../components/LegalLinks";
+export const metadata:Metadata={title:"StyleMuse Help — Frequently asked questions",description:"Answers about hairstyle analysis, virtual previews, credits, camera, account access and cancellation.",alternates:{canonical:"/faq"}};
+const questions=[
+["How does StyleMuse work?","Add a clear front-facing photograph, choose the hair profile you know and let AI recommend a style or describe your own. The AI gives a styling plan; a separate image credit creates an illustrative preview."],
+["Why can't I start an analysis?","Sign in with a verified email, select an eligible plan, add a supported photo and confirm permission to process it. If credits are exhausted, check My account and the monthly reset date."],
+["Why is automatic preview disabled?","The automatic preview requires an available image credit. Refresh your allowance after test payment confirmation. If you have no image credits, you can still use remaining analysis or chat credits."],
+["How do I get a better photo preview?","Use a sharp front-facing photo in even light, keep your hairline and hair visible, avoid filters and heavy angles. AI can alter details; generated images are illustrations, not guaranteed salon results."],
+["Is the live camera a full 3D scan?","No. It projects the generated hair texture onto a curved front surface on supported devices, with limited tracking angles. It cannot reconstruct unseen hair; the original hair may remain visible. Camera processing stays on your device."],
+["When do credits renew?","Monthly AI allowances reset on the first day of each UTC calendar month, including planned annual subscriptions. Unused credits do not roll over. Requests that begin processing count toward the allowance."],
+["Are payments live?","No. The test checkout is sandbox only; no real charge is made. A verified linked test payment may unlock test credits. Commercial subscriptions are not yet available."],
+["How do I install StyleMuse?","Use the install button or browser menu on Android; on iPhone open Safari, tap Share and Add to Home Screen. AI features need internet. The website is not a native App Store application."],
+["How do I remove photos or account data?","Use the gallery controls to remove saved looks, and account privacy controls to export data or request deletion. Clearing the conversation only removes it from the current browser session."],
+["How do I contact support?","Email getstylemuse@gmail.com with a description, device/browser and approximate time. Never include your password, card details, or private photographs."]
+];
+export default function FAQ(){return <main className="pricingPage"><header className="pricingNav"><Link href="/" className="brand">style<span>muse</span><i>.</i></Link><Link href="/account">Account</Link></header><section className="pricingFaq legalDocument"><p className="eyebrow">STYLEMUSE HELP</p><h1>Frequently asked questions</h1><p>Pre-launch support information. Real payments are not available.</p>{questions.map(([q,a])=><details key={q} className="faqQuestion"><summary>{q}</summary><p>{a}</p></details>)}<p><Link href="/contact">Contact & cancellation</Link> · <Link href="/privacy">Privacy Policy</Link> · <a href="mailto:getstylemuse@gmail.com">Email support</a></p></section><footer className="pricingFooter"><LegalLinks/></footer></main>;}

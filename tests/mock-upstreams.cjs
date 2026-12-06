@@ -45,7 +45,8 @@ globalThis.fetch=async function(input,init){
   }
   if(path==="/rest/v1/sm_paddle_preview_customer"){if(method==="POST"){const d=await body();paddleCustomers.set(d.user_id,d);return json([d],201);}const d=paddleCustomers.get(getId(u,"user_id"));return json(d?[d]:[]);}
   if(path==="/rest/v1/sm_paddle_preview_events"){const d=await body();paddleEvents.set(d.event_id,d);return new Response(null,{status:201});}
-  if(path==="/rest/v1/rpc/sm_reserve_usage"){
+  if(path==="/rest/v1/rpc/sm_owner_summary"){return json({usage:["analysis","image","chat"].map(feature=>({feature,today:0,month:0})),activeAiUsersThisMonth:0,pendingPrivacyRequests:0,linkedOpenSandboxCheckouts:0,sandboxCompletionReceipts:0});}
+  if(path==="/rest/v1/rpc/sm_reserve_usage"||path==="/rest/v1/rpc/sm_reserve_usage_capped"){
    const d=await body(),key=d.p_user+":"+d.p_feature,used=usage.get(key)||0;
    if(used>=d.p_limit)return json(false);
    usage.set(key,used+1);return json(true);
