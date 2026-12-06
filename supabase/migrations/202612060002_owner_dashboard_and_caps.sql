@@ -7,7 +7,7 @@ declare today date := (now() at time zone 'UTC')::date;
  total bigint;
 begin
  if p_env is null or p_env not in ('preview','production') or p_feature is null or p_feature not in ('analysis','image','chat') or p_user is null or p_limit is null or p_global_limit is null or p_monthly_limit is null or p_limit < 1 or p_global_limit < 1 or p_monthly_limit < 1 then return false; end if;
- if p_global_limit > case p_feature when 'analysis' then 100 when 'image' then 20 else 200 end or p_monthly_limit > 31*p_global_limit then return false; end if;
+ if p_global_limit > (case p_feature when 'analysis' then 100 when 'image' then 20 else 200 end) or p_monthly_limit > 31*p_global_limit then return false; end if;
  perform pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtextextended('stylemuse-cap:'||p_env||':'||p_feature,0));
  select coalesce(sum(used),0) into total from public.sm_usage where environment=p_env and subject='global' and feature=p_feature and period between month_start and today;
  if total >= p_monthly_limit then return false; end if;
