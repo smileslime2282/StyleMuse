@@ -200,7 +200,7 @@ async function sendChat(e?:any){
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
-        messages:next,
+        messages:next.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1000)})),
         language:lang
       })
     });

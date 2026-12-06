@@ -13,14 +13,14 @@
 - Optional automatic try-on; alternate style selection and before/after slider; additional images consume credits.
 - Pricing copy in all 15 supported languages, with localized test and live billing disclosures. Some secondary interface and legal text still need translation and native-speaker review.
 - Clear browser looks, remove all cloud looks, and verified account deletion request/withdrawal controls. Request status is not completed erasure.
-- A separate explicit preview-only actual Auth confirmation/password-recovery test script is ready. It generates isolated test tokens and does not send emails. It has not yet run because Vercel returned daily deployment limit HTTP 402 (100/day Hobby); do not circumvent the limit or change plan automatically.
+- Actual preview-only Auth confirmation/password-recovery test passed on commit `4786e16c827fdc5ec0ee18b163adb84fb04a9367` (deployment `dpl_Dp7zuHRbQjCJsELhUqDDBr3tU5Uq`). It generated isolated test tokens and verified confirmation, login, refresh, password recovery, old-password rejection, logout and cleanup. It did not send emails or test browser redirects.
 - New GitHub commits may be ahead of the hosted preview until the deployment limit resets. Check the exact latest commit and new CI results before deployment.
 
 ## Release verification
 - [ ] Latest exact commit passes GitHub Actions and Vercel preview build.
 - [x] Actual provider integration smoke on tested baseline.
 - [x] Mobile browser test with isolated mock providers on tested baseline.
-- [ ] Actual Auth token confirmation/recovery smoke: explicitly run on preview only, with `STYLEMUSE_AUTH_SMOKE=1`; never add it to the normal build command.
+- [x] Actual Auth token confirmation/recovery smoke on commit 4786e16: isolated preview only; not part of the normal build command.
 - [ ] Configure production email delivery and exact redirect URLs.
 - [ ] Real hosted Checkout payment completion using official Stripe test details; test cancellation and failed-payment behavior. Existing smoke tested Checkout session creation and a separate API-created sandbox subscription, not hosted payment completion.
 - [ ] Verify on physical Android and iOS, including real portrait quality, visual comparison alignment and speed.
@@ -50,3 +50,7 @@ The main production domain remains unchanged; the old public deployment does not
 - Supabase security advisor: server-only tables have RLS enabled without public policies intentionally. Leaked-password protection is disabled; review Supabase plan availability before activating. Do not grant public access to these tables.
 - Latest source adds visible credits before AI requests, blocks unpaid and exhausted accounts in the studio, refreshes remaining credits after requests, and handles expired email-link errors. Verify the new exact commit in CI before release.
 - SMTP provider, legal merchant identity, commercial hosting approval, and actual payment and physical-device tests remain launch gates. No live charges or production promotion are authorized by a successful build alone.
+
+## 6 December — provider regression investigation
+- Commit `4786e16c827fdc5ec0ee18b163adb84fb04a9367` passed GitHub Actions run 47571079669 and preview deployment dpl_foqz28V9K426zFTYHnU6BTX3FYUS. The actual provider smoke on dpl_CPufYKdqMBuy5jxwDkes9dPmxfnN passed all service health checks and actual login, then failed at sandbox hosted checkout HTTP 502; isolated cleanup passed. The latest actual AI image generation was not reached. Do not mark the commercial release ready.
+- Added non-sensitive, stage-only checkout diagnostics and a portrait dimension assertion to the explicit smoke test; rerun in sandbox before releasing.

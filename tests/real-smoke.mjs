@@ -28,13 +28,15 @@ async function post(path,data){
  return app(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
 }
 function getCookie(r){return r.headers.getSetCookie().map(x=>x.split(";")[0]).join("; ");}
-const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3199"],{env:process.env,stdio:"ignore"});
+const server=spawn(process.execPath,["node_modules/next/dist/bin/next","start","--hostname","127.0.0.1","--port","3199"],{env:process.env,stdio:["ignore","ignore","pipe"]});
+// Only relay explicitly sanitized checkout diagnostics, never raw provider responses or tokens.
+let stderrBuffer="";server.stderr.on("data",chunk=>{stderrBuffer+=String(chunk);const lines=stderrBuffer.split("\n");stderrBuffer=lines.pop()||"";for(const line of lines){const match=line.match(/\[STYLEMUSE_CHECKOUT\]\s*(\{[^\n]*\})/);if(match)try{const x=JSON.parse(match[1]);if(/^[a-z_]+$/.test(x.stage)&&Number.isInteger(x.status))log("Checkout diagnostic "+JSON.stringify({stage:x.stage,status:x.status,...(typeof x.code==="string"&&/^[a-z_]{1,60}$/.test(x.code)?{code:x.code}:{})}));}catch{}}if(stderrBuffer.length>4000)stderrBuffer="";});
 try{
  let ready=false;
  for(let i=0;i<30;i++){try{if((await app("/api/account")).status===200){ready=true;break;}}catch{}await delay(1000);}
  assert.ok(ready,"Local production build did not start");
  const health=await (await checked(await app("/api/health"),"Provider health")).json();
- for(const k of ["auth","quota","checkout","analysis","image","gallery","billing","portal"])assert.equal(health[k],true,"Provider "+k);
+ for(const k of ["auth","quota","checkout","analysis","image","gallery","billing","portal","starterCheckout"])assert.equal(health[k],true,"Provider "+k);
  assert.equal(health.liveBilling,false);log("PASS all actual service health checks; live billing disabled");
  assert.equal((await app("/api/looks")).status,401);
  const created=await (await checked(await fetch(sb+"/auth/v1/admin/users",{method:"POST",headers:authHeaders,body:JSON.stringify({email,password,email_confirm:true,user_metadata:{qa:"stylemuse-real-smoke"}})}),"Create isolated test user")).json();
@@ -62,7 +64,7 @@ try{
  subscription=sub.id;assert.equal(sub.livemode,false);assert.equal(sub.status,"active");
  const starter=await (await checked(await app("/api/usage"),"Verified Starter allowance")).json();assert.equal(starter.plan,"starter");assert.equal(starter.premium,false);assert.deepEqual(starter.usage.map(x=>x.limit),[1,1,3]);
  const analysis=await (await checked(await app("/api/analyze",{method:"POST",body:fd()}),"Real AI analysis")).json();assert.equal(typeof analysis.hairstyle,"string");assert.ok(analysis.hairstyle.length>0);log("PASS actual AI analysis of synthetic illustration");
- const preview=await (await checked(await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)}),"Real AI preview")).json();assert.match(preview.image,/^data:image\/jpeg;base64,/);const imageBytes=Buffer.from(preview.image.split(",")[1],"base64");assert.ok(imageBytes.length>1000);log("PASS actual AI image generation");
+ const preview=await (await checked(await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)}),"Real AI preview")).json();assert.match(preview.image,/^data:image\/jpeg;base64,/);const imageBytes=Buffer.from(preview.image.split(",")[1],"base64");assert.ok(imageBytes.length>1000);const generatedMetadata=await sharp(imageBytes).metadata();assert.equal(generatedMetadata.format,"jpeg");assert.equal(generatedMetadata.width,1024);assert.equal(generatedMetadata.height,1536);log("PASS actual AI image generation and 1024x1536 portrait output");
  assert.equal((await app("/api/try-on",{method:"POST",body:fd(analysis.hairstyle)})).status,429);log("PASS real database quota enforcement without second image charge");
  const changed=await stripe("subscriptions/"+subscription,"POST",{"items[0][id]":sub.items.data[0].id,"items[0][price]":price,proration_behavior:"none"});assert.equal(changed.status,"active");
  const premium=await (await checked(await app("/api/usage"),"Verified Premium allowance")).json();assert.equal(premium.premium,true);assert.equal(premium.usage.find(x=>x.feature==="image").limit,8);
