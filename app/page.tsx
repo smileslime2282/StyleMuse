@@ -1,11 +1,20 @@
  "use client";
+import {getLabels} from "./lib/locale";
+import {studioKeys,westernStudioRows} from "./lib/studio-west";
+import {otherStudioRows} from "./lib/studio-other";
+import {actionText} from "./lib/studio-actions";
+import {creditText} from "./lib/credit-locale";
+import InstallApp from "./components/InstallApp";
 import LiveMirror from "./components/LiveMirror";
-import { useEffect, useMemo, useState } from "react";
+import Image from "next/image";
+import {compressPhoto,photoDataUrl} from "./lib/photo-client";
+import {accountUser,authenticatedFetch} from "./lib/client-auth";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 const translations: Record<string, Record<string,string>> = {
  en:{nav:"Your personal hair stylist",tag:"THE HAIR EDIT, MADE PERSONAL",title:"Find the hairstyle that feels like you.",intro:"Get thoughtful hairstyle ideas based on your face shape, hair texture and everyday routine — plus clear steps to recreate the look at home.",start:"Create my hair plan",upload:"Upload a front-facing photo",uploadHint:"Natural light works best. No filters, sunglasses or heavy angles.",texture:"Natural hair texture",straight:"Straight",wavy:"Wavy",curly:"Curly",coily:"Coily / tightly curled",density:"Hair density",fine:"Fine",medium:"Medium",thick:"Thick",face:"Face shape (optional)",unknown:"Not sure",oval:"Oval",round:"Round",square:"Square",heart:"Heart",oblong:"Oblong",diamond:"Diamond",length:"Current length",short:"Short",shoulder:"Shoulder length",long:"Long",time:"Daily styling time",five:"5 minutes or less",ten:"About 10 minutes",twenty:"15–20 minutes",more:"30+ minutes",vibe:"Desired vibe",natural:"Natural & effortless",polished:"Elegant & polished",playful:"Trendy & playful",romantic:"Soft & romantic",bold:"Bold & edgy",analyze:"Analyze my photo ✦",loading:"Your stylist is thinking…",result:"Your StyleMuse hair plan",privacy:"Your photo is sent securely for this analysis and is not saved by this demo. Avoid uploading photos of anyone else without their permission.",error:"We couldn't analyze that photo. Please try a clearer, front-facing image.",demo:"Demo mode: add an API key to enable real AI photo analysis.",why:"Why this could suit you",routine:"Your at-home routine",tools:"What you'll need",salon:"What to ask your stylist",disclaimer:"AI suggestions are creative guidance, not a guarantee. Face-shape labels are approximate; personal taste, hair health and professional advice matter most.",language:"Language"},
  de:{nav:"Dein persönlicher KI-Haarstylist",tag:"DEIN PERSÖNLICHER HAAR-LOOK",title:"Finde eine Frisur, die zu dir passt.",intro:"Entdecke Frisuren passend zu Gesichtsform, Haarstruktur und Alltag – mit einfachen Anleitungen zum Nachstylen.",start:"Mein Haarstyling finden",upload:"Frontalfoto hochladen",uploadHint:"Natürliches Licht ist ideal. Ohne Filter oder Sonnenbrille.",texture:"Natürliche Haarstruktur",straight:"Glatt",wavy:"Wellig",curly:"Lockig",coily:"Sehr kraus",density:"Haardichte",fine:"Fein",medium:"Mittel",thick:"Dick",face:"Gesichtsform (optional)",unknown:"Nicht sicher",oval:"Oval",round:"Rund",square:"Eckig",heart:"Herzförmig",oblong:"Länglich",diamond:"Diamant",length:"Aktuelle Haarlänge",short:"Kurz",shoulder:"Schulterlang",long:"Lang",time:"Zeit fürs tägliche Styling",five:"5 Minuten oder weniger",ten:"Etwa 10 Minuten",twenty:"15–20 Minuten",more:"30+ Minuten",vibe:"Gewünschter Stil",natural:"Natürlich & unkompliziert",polished:"Elegant & gepflegt",playful:"Trendig & verspielt",romantic:"Sanft & romantisch",bold:"Mutig & auffällig",analyze:"Mein Foto analysieren ✦",loading:"Dein Stylist denkt nach …",result:"Dein StyleMuse-Haarplan",privacy:"Dein Foto wird sicher zur Analyse übertragen und in dieser Demo nicht gespeichert.",error:"Das Foto konnte nicht analysiert werden. Bitte versuche ein klares Frontalfoto.",demo:"Demomodus: API-Schlüssel hinzufügen, um echte KI-Fotoanalyse zu aktivieren.",why:"Warum dieser Look passen könnte",routine:"Dein Styling zu Hause",tools:"Das brauchst du",salon:"Das kannst du im Salon sagen",disclaimer:"KI-Vorschläge sind Inspiration und keine Garantie. Gesichtsformen sind nur Näherungen.",language:"Sprache"},
- sr:{nav:"Tvoj lični AI frizer",tag:"FRIZURA PO TVOJOJ MERI",title:"Pronađi frizuru koja je baš tvoja.",intro:"Dobij predloge prema obliku lica, teksturi kose i svakodnevnoj rutini — uz jasne korake za samostalno stilizovanje.",start:"Pronađi moju frizuru",upload:"Otpremi fotografiju lica spreda",uploadHint:"Najbolje je prirodno svetlo, bez filtera i naočara.",texture:"Prirodna tekstura kose",straight:"Ravna",wavy:"Talasasta",curly:"Kovrdžava",coily:"Veoma kovrdžava",density:"Gustina kose",fine:"Tanka",medium:"Srednja",thick:"Gusta",face:"Oblik lica (opciono)",unknown:"Nisam sigurna",oval:"Ovalno",round:"Okruglo",square:"Četvrtasto",heart:"Srcoliko",oblong:"Duguljasto",diamond:"Dijamantsko",length:"Trenutna dužina",short:"Kratka",shoulder:"Do ramena",long:"Duga",time:"Vreme za svakodnevno sređivanje",five:"5 minuta ili manje",ten:"Oko 10 minuta",twenty:"15–20 minuta",more:"30+ minuta",vibe:"Željeni stil",natural:"Prirodno i opušteno",polished:"Elegantno i sređeno",playful:"Moderno i razigrano",romantic:"Nežno i romantično",bold:"Upadljivo i smelo",analyze:"Analiziraj moju fotografiju ✦",loading:"AI frizer analizira…",result:"Tvoj StyleMuse plan",privacy:"Fotografija se bezbedno šalje radi analize i ova demo verzija je ne čuva.",error:"Analiza nije uspela. Pokušaj sa jasnijom fotografijom spreda.",demo:"Demo režim: dodaj API ključ za pravu AI analizu fotografije.",why:"Zašto bi ti ovaj stil odgovarao",routine:"Kako da sama napraviš frizuru",tools:"Šta ti je potrebno",salon:"Šta da tražiš od frizera",disclaimer:"AI predlozi su inspiracija, ne garancija. Oblik lica je približna procena.",language:"Jezik"}
+ sr:{nav:"Tvoj lični AI frizer",tag:"FRIZURA PO TVOJOJ MERI",title:"Pronađi frizuru koja je baš tvoja.",intro:"Dobij predloge prema obliku lica, teksturi kose i svakodnevnoj rutini — uz jasne korake za samostalno stilizovanje.",start:"Pronađi moju frizuru",upload:"Otpremi fotografiju lica spreda",uploadHint:"Najbolje je prirodno svetlo, bez filtera i naočara.",texture:"Prirodna tekstura kose",straight:"Ravna",wavy:"Talasasta",curly:"Kovrdžava",coily:"Veoma kovrdžava",density:"Gustina kose",fine:"Tanka",medium:"Srednja",thick:"Gusta",face:"Oblik lica (opciono)",unknown:"Nisam siguran/na",oval:"Ovalno",round:"Okruglo",square:"Četvrtasto",heart:"Srcoliko",oblong:"Duguljasto",diamond:"Dijamantsko",length:"Trenutna dužina",short:"Kratka",shoulder:"Do ramena",long:"Duga",time:"Vreme za svakodnevno sređivanje",five:"5 minuta ili manje",ten:"Oko 10 minuta",twenty:"15–20 minuta",more:"30+ minuta",vibe:"Željeni stil",natural:"Prirodno i opušteno",polished:"Elegantno i sređeno",playful:"Moderno i razigrano",romantic:"Nežno i romantično",bold:"Upadljivo i smelo",analyze:"Analiziraj moju fotografiju ✦",loading:"AI frizer analizira…",result:"Tvoj StyleMuse plan",privacy:"Fotografija se bezbedno šalje radi analize i ova demo verzija je ne čuva.",error:"Analiza nije uspela. Pokušaj sa jasnijom fotografijom spreda.",demo:"Demo režim: dodaj API ključ za pravu AI analizu fotografije.",why:"Zašto bi ti ovaj stil odgovarao",routine:"Kako da napraviš frizuru",tools:"Šta ti je potrebno",salon:"Šta da tražiš od frizera",disclaimer:"AI predlozi su inspiracija, ne garancija. Oblik lica je približna procena.",language:"Jezik"}
 };
 const extraTranslations: Record<string, Record<string,string>> = {
  es:{nav:"Tu estilista personal con IA",tag:"TU ESTILO, A TU MEDIDA",title:"Encuentra el peinado que habla de ti.",intro:"Ideas de peinados según tu rostro, textura del cabello y rutina diaria, con pasos sencillos para recrearlos en casa.",start:"Encontrar mi peinado",upload:"Sube una foto frontal",uploadHint:"La luz natural funciona mejor. Sin filtros ni gafas de sol.",texture:"Textura natural",straight:"Liso",wavy:"Ondulado",curly:"Rizado",coily:"Muy rizado",density:"Densidad del cabello",fine:"Fino",medium:"Medio",thick:"Grueso",face:"Forma del rostro (opcional)",unknown:"No lo sé",oval:"Ovalado",round:"Redondo",square:"Cuadrado",heart:"Corazón",oblong:"Alargado",diamond:"Diamante",length:"Largo actual",short:"Corto",shoulder:"Hasta los hombros",long:"Largo",time:"Tiempo diario para peinarte",five:"5 minutos o menos",ten:"Unos 10 minutos",twenty:"15–20 minutos",more:"30+ minutos",vibe:"Estilo deseado",natural:"Natural y sencillo",polished:"Elegante y pulido",playful:"Moderno y divertido",romantic:"Suave y romántico",bold:"Atrevido",analyze:"Analizar mi foto ✦",loading:"Tu estilista está pensando…",result:"Tu plan StyleMuse",privacy:"La foto se envía de forma segura para el análisis y esta demo no la guarda.",error:"No se pudo analizar la foto. Prueba con una imagen frontal más clara.",why:"Por qué podría favorecerte",routine:"Tu rutina en casa",tools:"Qué necesitas",salon:"Qué pedir en la peluquería",disclaimer:"Las sugerencias de IA son orientación creativa, no una garantía.",language:"Idioma"},
@@ -22,13 +31,13 @@ const extraTranslations: Record<string, Record<string,string>> = {
  zh:{nav:"你的专属 AI 发型顾问",tag:"为你量身打造的发型",title:"找到真正适合你的发型。",intro:"根据脸型、发质和日常习惯推荐发型，并提供在家复刻造型的简单步骤。",start:"寻找我的发型",upload:"上传正面照片",uploadHint:"自然光效果最佳。请勿使用滤镜或太阳镜。",texture:"自然发质",straight:"直发",wavy:"波浪发",curly:"卷发",coily:"紧密卷发",density:"发量",fine:"细软",medium:"中等",thick:"浓密",face:"脸型（选填）",unknown:"不确定",oval:"椭圆形",round:"圆形",square:"方形",heart:"心形",oblong:"长形",diamond:"菱形",length:"当前发长",short:"短发",shoulder:"齐肩",long:"长发",time:"每日造型时间",five:"5 分钟以内",ten:"约 10 分钟",twenty:"15–20 分钟",more:"30 分钟以上",vibe:"偏好风格",natural:"自然随性",polished:"优雅精致",playful:"时尚活泼",romantic:"柔美浪漫",bold:"大胆个性",analyze:"分析我的照片 ✦",loading:"造型顾问正在思考…",result:"你的 StyleMuse 发型方案",privacy:"照片会安全发送用于分析，本演示不会保存照片。",error:"无法分析照片，请尝试更清晰的正面照片。",why:"它可能适合你的原因",routine:"居家造型步骤",tools:"所需工具",salon:"可以向发型师提出的要求",disclaimer:"AI 建议仅供参考，不保证实际效果。",language:"语言"}
 };
 const languageOptions = [{id:"en",name:"English"},{id:"de",name:"Deutsch"},{id:"sr",name:"Srpski"},{id:"es",name:"Español"},{id:"fr",name:"Français"},{id:"it",name:"Italiano"},{id:"pt",name:"Português"},{id:"nl",name:"Nederlands"},{id:"pl",name:"Polski"},{id:"tr",name:"Türkçe"},{id:"ar",name:"العربية"},{id:"hi",name:"हिन्दी"},{id:"ja",name:"日本語"},{id:"ko",name:"한국어"},{id:"zh",name:"中文"}];
-const moreLanguages = ["es","fr","it","pt","nl","pl","tr","ar","hi","ja","ko","zh"];
+
 export default function Home(){
-  const [darkMode,setDarkMode]=useState(false);
+  const [darkMode,setDarkMode]=useState(true);
 
  useEffect(()=>{
    const saved=localStorage.getItem("stylemuse-theme");
-   setDarkMode(saved ? saved==="dark" : window.matchMedia("(prefers-color-scheme: dark)").matches);
+   setDarkMode(saved ? saved==="dark" : true);
  },[]);
 
  function toggleTheme(){
@@ -39,101 +48,109 @@ export default function Home(){
    });
  }
  const [lang,setLang]=useState("en"), [photo,setPhoto]=useState<File|null>(null), [preview,setPreview]=useState(""), [busy,setBusy]=useState(false), [result,setResult]=useState<any>(null), [error,setError]=useState("");
- const [form,setForm]=useState({texture:"Wavy",density:"Medium",face:"Not sure",length:"Shoulder length",time:"10 minutes",vibe:"Natural and effortless"});
+ const [form,setForm]=useState({texture:"Not sure",density:"Not sure",face:"Not sure",length:"Not sure",time:"10 minutes",vibe:"Natural and effortless"});
+ const [desired,setDesired]=useState("");
+ const [styleMode,setStyleMode]=useState<"auto"|"custom">("auto");
+ const [resultMode,setResultMode]=useState<"auto"|"custom">("auto");
+ const [resultRequest,setResultRequest]=useState("");
+ const [resultProfile,setResultProfile]=useState<{texture:string;density:string;length:string}|null>(null);
+ const [lastPreviewRequest,setLastPreviewRequest]=useState<{hairstyle:string;requested:string;hairProfile:{texture:string;density:string;length:string}}|null>(null);
  const [tryOnBusy,setTryOnBusy]=useState(false);
 const [tryOnImage,setTryOnImage]=useState("");
+const [previewStyle,setPreviewStyle]=useState("");
+const [automaticPreview,setAutomaticPreview]=useState(true);
+const [alternative,setAlternative]=useState("Soft waves");
+const [split,setSplit]=useState(50);
+const [comparisonMode,setComparisonMode]=useState(false);
+const [localSaving,setLocalSaving]=useState(false);
+const [premium,setPremium]=useState(false);
+type Credits={plan:"none"|"starter"|"premium";remaining:Record<string,number>};
+const [credits,setCredits]=useState<Credits|null>(null),[creditsLoading,setCreditsLoading]=useState(false);
+const creditRequest=useRef(0);
+async function refreshCredits(){const request=++creditRequest.current;setCreditsLoading(true);try{const r=await authenticatedFetch("/api/usage",{cache:"no-store"});if(!r.ok)throw Error("Credits unavailable");const d=await r.json();if(!["none","starter","premium"].includes(d.plan)||!Array.isArray(d.usage))throw Error("Invalid credits");const remaining=Object.fromEntries(d.usage.map((x:any)=>[x.feature,Math.max(0,Number(x.remaining)||0)]));if(request===creditRequest.current){setCredits({plan:d.plan,remaining});setPremium(d.plan==="premium");}}catch{if(request===creditRequest.current){setCredits(null);setPremium(false);}}finally{if(request===creditRequest.current)setCreditsLoading(false);}}
+const [signedIn,setSignedIn]=useState<boolean|null>(null);
+const [consent,setConsent]=useState(false);
+const [comparison,setComparison]=useState<number[]>([]);
+useEffect(()=>{accountUser().then(u=>{setSignedIn(Boolean(u));if(u)void refreshCredits();}).catch(()=>setSignedIn(null));},[]);
+useEffect(()=>{try{const l=localStorage.getItem("sm-language")||navigator.language.split("-")[0].toLowerCase();if(l&&(translations[l]||extraTranslations[l]))setLang(l);}catch{}},[]);
+useEffect(()=>{document.documentElement.lang=lang;document.documentElement.dir=lang==="ar"?"rtl":"ltr";},[lang]);
+
 const [savedLooks,setSavedLooks]=useState<{name:string;image:string}[]>([]);
 const [saveNotice,setSaveNotice]=useState("");
-useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,3));}catch{}},[]);
-function saveLook(){try{const next=[{name:result?.hairstyle||"My look",image:tryOnImage},...savedLooks].slice(0,3);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full. Download your photo instead.");}}
-function removeLook(i:number){try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
+const [cloudSaving,setCloudSaving]=useState(false);
+async function saveCloud(){if(cloudSaving||localSaving||!premium||!tryOnImage||tryOnBusy||busy)return;setCloudSaving(true);setSaveNotice("");try{const image=await photoDataUrl(await compressPhoto(tryOnImage,768,0.78,450000));const r=await authenticatedFetch("/api/looks",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:String(previewStyle||result?.hairstyle||"My look").slice(0,120),image})});const d=await r.json();if(!r.ok)throw Error(d.error);setSaveNotice("Saved to your private account gallery.");}catch(e){setSaveNotice(e instanceof Error?e.message:"Could not save your look.");}finally{setCloudSaving(false);}}
+useEffect(()=>{try{const v=JSON.parse(localStorage.getItem("stylemuse-looks")||"[]");if(Array.isArray(v))setSavedLooks(v.filter(x=>typeof x.name==="string"&&typeof x.image==="string").slice(0,10));}catch{}},[]);
+async function saveLook(){if(localSaving||busy||tryOnBusy||cloudSaving||!tryOnImage)return;setComparison([]);setLocalSaving(true);setSaveNotice("");try{const image=await photoDataUrl(await compressPhoto(tryOnImage,768,0.75,220000));if(savedLooks.some(l=>l.image===image)){setSaveNotice("Already saved.");return;}if(savedLooks.length>=(premium?10:3)){setSaveNotice("Your collection is full. Remove a saved look before adding a new one.");return;}const next=[{name:previewStyle||result?.hairstyle||"My look",image},...savedLooks];localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);setSaveNotice("Saved on this device.");}catch{setSaveNotice("Device storage is full or the preview could not be read. Download your photo instead.");}finally{setLocalSaving(false);}}
+function removeLook(i:number){setComparison([]);try{const next=savedLooks.filter((_,j)=>i!==j);localStorage.setItem("stylemuse-looks",JSON.stringify(next));setSavedLooks(next);}catch{setSaveNotice("Could not update saved looks.");}}
 const [tryOnError,setTryOnError]=useState("");
 const [chatOpen,setChatOpen]=useState(false);
 const [chatInput,setChatInput]=useState("");
 const [chatBusy,setChatBusy]=useState(false);
 const [chatMessages,setChatMessages]=useState<{role:"user"|"assistant";content:string}[]>([]);
+ const ui=getLabels(lang);
+ const action=(en:string)=>actionText(lang,en);
+ const credit=(en:string)=>creditText(lang,en);
+ const allowed=(feature:string)=>!!credits&&credits.plan!=="none"&&(credits.remaining[feature]||0)>0;
+ function creditIssue(feature:string){return !credits?credit("Credits temporarily unavailable. Try refreshing."):credits.plan==="none"?credit("Choose a plan to use AI."):credit(feature==="analysis"?"No analysis credits left this month.":feature==="image"?"No image credits left this month.":"No stylist messages left this month.");}
  const t=translations[lang]||extraTranslations[lang]||translations.en;
+ const pick=(en:string,sr:string,de:string)=>lang==="sr"?sr:lang==="de"?de:(westernStudioRows[lang]||otherStudioRows[lang])?.[studioKeys.indexOf(en)]||en;
  useEffect(()=>{if(result){document.querySelector(".results")?.scrollIntoView({behavior:"smooth",block:"start"});}},[result]);
- const labels:any={texture:[t.straight,t.wavy,t.curly,t.coily],density:[t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
- const options:any={texture:["Straight","Wavy","Curly","Coily"],density:["Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
+ useEffect(()=>()=>{if(preview)URL.revokeObjectURL(preview)},[preview]);
+ function choosePhoto(f?:File){if(!f||busy||tryOnBusy||cloudSaving||localSaving)return;if(!["image/jpeg","image/png","image/webp"].includes(f.type)){setError("Choose a JPEG, PNG or WebP photo.");return;}if(f.size>20*1024*1024){setError("Choose a photo under 20 MB.");return;}setPhoto(f);setPreview(URL.createObjectURL(f));setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function clearPhoto(){if(busy||tryOnBusy||cloudSaving||localSaving)return;setPhoto(null);setPreview("");setResult(null);setTryOnImage("");setTryOnError("");setError("");setSaveNotice("");setConsent(false);}
+ function compareLook(i:number){setComparison(prev=>prev.includes(i)?prev.filter(x=>x!==i):[...prev.slice(-1),i]);}
+ 
+ const labels:any={texture:[t.unknown,t.straight,t.wavy,t.curly,t.coily],density:[t.unknown,t.fine,t.medium,t.thick],face:[t.unknown,t.oval,t.round,t.square,t.heart,t.oblong,t.diamond],length:[t.unknown,t.short,t.shoulder,t.long],time:[t.five,t.ten,t.twenty,t.more],vibe:[t.natural,t.polished,t.playful,t.romantic,t.bold]};
+ const options:any={texture:["Not sure","Straight","Wavy","Curly","Coily"],density:["Not sure","Fine","Medium","Thick"],face:["Not sure","Oval","Round","Square","Heart","Oblong","Diamond"],length:["Not sure","Short","Shoulder length","Long"],time:["5 minutes or less","10 minutes","15–20 minutes","30+ minutes"],vibe:["Natural and effortless","Elegant and polished","Trendy and playful","Soft and romantic","Bold and edgy"]};
  async function analyze(){
+  if(busy||tryOnBusy||cloudSaving||localSaving)return;
+  const requested=styleMode==="custom"?desired.trim():"";
+  if(styleMode==="custom"&&!requested)return;
+  if(signedIn!==true){setError("Sign in with a verified email first.");return;}
+  if(!allowed("analysis")){setError(creditIssue("analysis"));return;}
+  if(!consent){setError("Please confirm permission to process your photo.");return;}
   if(!photo){setError("Please upload a photo first.");return;}
-  setBusy(true);setError("");setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
+  setBusy(true);setError("");setLastPreviewRequest(null);setResult(null);setTryOnImage("");setTryOnError("");setSaveNotice("");
   try{
-    const compressed = await new Promise<File>((resolve,reject)=>{
-      const img = new Image();
-      const url = URL.createObjectURL(photo);
-      img.onload = ()=>{
-        const canvas = document.createElement("canvas");
-        const scale = Math.min(1,1400/Math.max(img.width,img.height));
-        canvas.width = Math.round(img.width*scale);
-        canvas.height = Math.round(img.height*scale);
-        const ctx = canvas.getContext("2d");
-        if(!ctx){URL.revokeObjectURL(url);reject(new Error("Image error"));return;}
-        ctx.drawImage(img,0,0,canvas.width,canvas.height);
-        canvas.toBlob(blob=>{
-          URL.revokeObjectURL(url);
-          if(!blob){reject(new Error("Image compression failed"));return;}
-          resolve(new File([blob],"stylemuse-photo.jpg",{type:"image/jpeg"}));
-        },"image/jpeg",0.78);
-      };
-      img.onerror = ()=>{URL.revokeObjectURL(url);reject(new Error("Could not read photo"));};
-      img.src=url;
-    });
+    const compressed = await compressPhoto(photo,1400,0.8,1800000);
     const fd=new FormData();
-    fd.append("photo",compressed);
+    fd.append("photo",compressed,"photo.jpg");
+    fd.append("consent","yes");
     fd.append("profile",JSON.stringify(form));
     fd.append("language",lang);
-    const res=await fetch("/api/analyze",{method:"POST",body:fd});
-    const data=await res.json();
+    fd.append("desired",requested);
+    const res=await authenticatedFetch("/api/analyze",{method:"POST",body:fd});
+    const data=await res.json().catch(()=>({error:"The analysis service is temporarily unavailable."}));
     if(!res.ok)throw new Error(data.error||t.error);
-    setResult(data);
-    void tryOn(data.hairstyle);
+    setResultMode(styleMode);setResultRequest(requested);setResultProfile({...form});setResult(data);
+    if(automaticPreview&&allowed("image"))void tryOn(data.hairstyle,requested,form);
   }catch(e:any){
     setError(e.message||t.error);
   }finally{
-    setBusy(false);
+    setBusy(false);void refreshCredits();
   }
 }
-async function tryOn(hairstyleOverride?:string){
+async function tryOn(hairstyleOverride?:string,requested=hairstyleOverride?"":resultRequest,hairProfile=resultProfile||form){
   const hairstyle=hairstyleOverride||result?.hairstyle;
-  if(!photo||!hairstyle)return;
+  if(!photo||!hairstyle||!consent||signedIn!==true||tryOnBusy)return;
+  if(!allowed("image")){setTryOnError(creditIssue("image"));return;}
 
+  setLastPreviewRequest({hairstyle,requested,hairProfile:{...hairProfile}});
   setTryOnBusy(true);
   setTryOnError("");
-  setTryOnImage("");
+  setSaveNotice("");
+  // Retain the last successful preview while generating a different look.
 
   try{
-    const bitmap = await createImageBitmap(photo);
-    const canvas = document.createElement("canvas");
-
-    const scale = Math.min(
-      1,
-      1024 / Math.max(bitmap.width, bitmap.height)
-    );
-
-    canvas.width = Math.round(bitmap.width * scale);
-    canvas.height = Math.round(bitmap.height * scale);
-
-    const ctx = canvas.getContext("2d");
-    if(!ctx) throw new Error("Cannot process photo.");
-
-    ctx.drawImage(bitmap,0,0,canvas.width,canvas.height);
-    bitmap.close();
-
-    const compressed = await new Promise<Blob>((resolve,reject)=>{
-      canvas.toBlob(
-        blob=>blob?resolve(blob):reject(new Error("Photo compression failed.")),
-        "image/jpeg",
-        0.65
-      );
-    });
+    const compressed = await compressPhoto(photo,1536,0.89,2000000);
 
     const fd = new FormData();
     fd.append("photo",compressed,"photo.jpg");
+    fd.append("consent","yes");
     fd.append("hairstyle",hairstyle);
+    fd.append("desired",requested);fd.append("hairDetails",JSON.stringify(Object.fromEntries(Object.entries({texture:hairProfile.texture,density:hairProfile.density,length:hairProfile.length}).filter(([,v])=>v!=="Not sure"))));
 
-    const res = await fetch("/api/try-on",{
+    const res = await authenticatedFetch("/api/try-on",{
       method:"POST",
       body:fd
     });
@@ -144,18 +161,20 @@ async function tryOn(hairstyleOverride?:string){
     try{
       data = JSON.parse(responseText);
     }catch{
-      throw new Error(responseText.slice(0,250)||"Invalid server response.");
+      throw new Error("The preview service is temporarily unavailable.");
     }
 
     if(!res.ok) throw new Error(data.error||"Virtual Try-On failed.");
     if(!data.image) throw new Error("No generated image returned.");
 
     setTryOnImage(data.image);
+    setPreviewStyle(requested||hairstyle);
+    setSplit(50);
 
   }catch(e:any){
     setTryOnError(e.message||"Virtual Try-On failed.");
   }finally{
-    setTryOnBusy(false);
+    setTryOnBusy(false);void refreshCredits();
   }
 }
 
@@ -164,7 +183,9 @@ async function sendChat(e?:any){
 
   const message=chatInput.trim();
   if(!message||chatBusy)return;
+  if(signedIn!==true){setChatMessages([{role:"assistant",content:"Please sign in with a verified email to chat."}]);return;}
 
+  if(!allowed("chat")){setChatMessages(m=>[...m,{role:"assistant",content:creditIssue("chat")}]);return;}
   const next=[
     ...chatMessages,
     {role:"user" as const,content:message}
@@ -175,11 +196,11 @@ async function sendChat(e?:any){
   setChatBusy(true);
 
   try{
-    const res=await fetch("/api/chat",{
+    const res=await authenticatedFetch("/api/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json"},
       body:JSON.stringify({
-        messages:next,
+        messages:next.slice(-12).map(m=>({role:m.role,content:m.content.slice(0,1000)})),
         language:lang
       })
     });
@@ -203,113 +224,117 @@ async function sendChat(e?:any){
       }
     ]);
   }finally{
-    setChatBusy(false);
+    setChatBusy(false);void refreshCredits();
   }
 }
  
    return <main className={darkMode?"theme-dark":"theme-light"} dir={lang==="ar"?"rtl":"ltr"}>
-  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{lang==="sr"?"Premium":"Premium"}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} value={lang} onChange={e=>setLang(e.target.value)}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}{moreLanguages.map(o=><option key={o} value={o}>{({es:"Español",fr:"Français",it:"Italiano",pt:"Português",nl:"Nederlands",pl:"Polski",tr:"Türkçe",ar:"العربية",hi:"हिन्दी",ja:"日本語",ko:"한국어",zh:"中文"} as any)[o]}</option>)}</select></div></header>
-  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="micro">✦ Personal ideas · Practical tutorials · Your own style</div></div><div className="heroVisual"><div className="halo"></div><div className="heroBadge">THE PERSONAL HAIR EDIT <b>✦</b></div><div className="heroCaption">A little inspiration,<br/><em>made just for you.</em></div></div></section>
-  <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">01 — YOUR STYLE PROFILE</div><h2>Let's get to know<br/><em>your hair.</em></h2><p>Share a photo and a few details. Your stylist will use both to create a practical, personalized plan.</p></div>
-   <div className="formPanel"><div className="uploadBox"><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
-   <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} onChange={e=>{const f=e.target.files?.[0];if(f){setPhoto(f);setPreview(URL.createObjectURL(f));setError("");setResult(null)}}}/>
-<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:"pointer"}} htmlFor="cameraPhoto">📸 {lang==="sr"?"Slikaj se":lang==="de"?"Foto aufnehmen":"Take a photo"}</label> <p className="privacy">🔒 {t.privacy}</p></div>
-    <div className="fields">{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}
-    <button className="primary full" disabled={busy||tryOnBusy} onClick={analyze}>{busy?t.loading:t.analyze}</button>{error&&<p className="error">{error}</p>}
+  <header className="top"><a className="brand" href="#">style<span>muse</span><i>.</i></a><div className="navright"><a className="pricingNavLink" href="/account">{ui.account}</a><span>{t.nav}</span><a className="pricingNavLink" href="/pricing">{ui.plans}</a><button type="button" className="themeToggle" onClick={toggleTheme}>{darkMode?"☀️ Light":"🌙 Dark"}</button><select aria-label={t.language} disabled={busy||tryOnBusy} value={lang} onChange={e=>{const next=e.target.value;setLang(next);try{localStorage.setItem("sm-language",next);}catch{}}}>{languageOptions.map(o=><option key={o.id} value={o.id}>{o.name}</option>)}</select></div></header>
+  <section className="hero"><div className="heroText"><div className="eyebrow">{t.tag}</div><h1>{t.title}</h1><p>{t.intro}</p><a className="primary" href="#scanner">{t.start} <b>↗</b></a><div className="heroBenefits"><span>✦ {pick("Personal AI styling","Lični AI stilista","Persönliches KI-Styling")}</span><span>✦ {pick("Photo try-on","Isprobavanje na slici","Foto-Anprobe")}</span><span>✦ {pick("Live camera beta","Kamera uživo – beta","Live-Kamera – Beta")}</span></div><a className="heroPlans" href="/pricing">{pick("Explore plans","Pogledaj pakete","Pakete entdecken")} ↗</a></div><div className="heroVisual editorial"><div className="editorialPortrait"><Image width={640} height={800} sizes="(max-width: 850px) 50vw, 260px" src="https://images.pexels.com/photos/32349722/pexels-photo-32349722.jpeg?auto=compress&cs=tinysrgb&w=640" alt={pick("Textured men's hairstyle inspiration","Inspiracija za mušku frizuru","Inspiration für Herrenfrisuren")} referrerPolicy="no-referrer"/><span>01 · {pick("HIM","ZA NJEGA","FÜR IHN")}</span></div><div className="editorialPortrait"><Image width={640} height={800} sizes="(max-width: 850px) 50vw, 260px" src="https://images.pexels.com/photos/4186422/pexels-photo-4186422.jpeg?auto=compress&cs=tinysrgb&w=640" alt={pick("Wavy women's hairstyle inspiration","Inspiracija za žensku frizuru","Inspiration für Damenfrisuren")} referrerPolicy="no-referrer"/><span>02 · {pick("HER","ZA NJU","FÜR SIE")}</span></div><div className="editorialMark">STYLEMUSE <b>✦</b><small>{pick("Style inspiration","Inspiracija za stil","Stil-Inspiration")}</small></div></div></section>
+  <section id="scanner" className="scanner"><div className="sectionIntro"><div className="eyebrow">{pick("THE PERSONAL STUDIO","TVOJ LIČNI STUDIO","DEIN PERSÖNLICHES STUDIO")}</div><h2>{pick("Your next look","Tvoja nova frizura","Dein neuer Look")}<br/><em>{pick("starts here.","počinje ovde.","beginnt hier.")}</em></h2><p>{pick("One clear photo, a few choices, and an AI preview tailored to you. No need to describe your current hair.","Jedna jasna fotografija, nekoliko izbora i AI prikaz po tvojoj meri. Bez opisivanja postojeće kose.","Ein klares Foto, wenige Angaben und eine persönliche KI-Vorschau. Du musst dein aktuelles Haar nicht beschreiben.")}</p><div className="studioSteps"><span><b>01</b>{pick("Add your photo","Dodaj fotografiju","Foto hinzufügen")}</span><span><b>02</b>{pick("Choose your hair profile","Izaberi profil kose","Haarprofil wählen")}</span><span><b>03</b>{pick("Find or design a look","Pronađi ili kreiraj frizuru","Look finden oder gestalten")}</span></div>{signedIn===false&&<div className="studioAccount"><strong>{pick("Start with your account","Započni sa svojim nalogom","Starte mit deinem Konto")}</strong><p>{pick("Sign in before uploading so you don’t lose your choices when creating an account.","Prijavi se pre dodavanja fotografije da ne izgubiš izabrane opcije.","Melde dich vor dem Upload an, damit deine Auswahl erhalten bleibt.")}</p><a className="secondary" href="/account">{ui.account} ↗</a></div>}{signedIn===true&&<section className="studioCredits" aria-label={credit("Your AI credits")}><div className="creditHead"><strong>{credit("Your AI credits")}</strong>{credits&&credits.plan!=="none"&&<span>{credits.plan==="premium"?"Premium":"Starter"}</span>}</div>{credits?<><div className="creditItems">{["analysis","image","chat"].map((feature,i)=><div key={feature}><span>{credit(["Analyses","Photo previews","Stylist messages"][i])}</span><b>{credits.remaining[feature]||0}</b></div>)}</div>{credits.plan==="none"?<><p>{credit("Choose a plan to use AI.")}</p><a className="primary full" href="/pricing">{credit("Choose a plan")}</a></>:<p>{credit("Credits reset monthly. Requests that start processing count toward the allowance.")}</p>}</>:<p role="status">{credit(creditsLoading?"Checking your allowance…":"Credits temporarily unavailable. Try refreshing.")}</p>}<button type="button" className="secondary full" disabled={creditsLoading||busy||tryOnBusy||chatBusy} onClick={()=>void refreshCredits()}>{credit("Refresh credits")}</button></section>}</div>
+   <div className="formPanel"><div className="uploadBox"><div className="profileHeading"><span className="eyebrow">{pick("01 · YOUR PHOTO","01 · TVOJA FOTOGRAFIJA","01 · DEIN FOTO")}</span><h3>{pick("Start with a selfie","Započni selfijem","Starte mit einem Selfie")}</h3></div><label className="drop" htmlFor="photo"><input id="photo" type="file" accept="image/jpeg,image/png,image/webp" disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>{preview?<img src={preview} alt="Your uploaded portrait"/>:<><span className="uploadIcon">＋</span><strong>{t.upload}</strong><small>{t.uploadHint}</small></>}</label>
+   <input id="cameraPhoto" type="file" accept="image/*" capture="user" style={{display:"none"}} disabled={busy||tryOnBusy} onChange={e=>{choosePhoto(e.target.files?.[0]);e.target.value="";}}/>
+<label className="primary" style={{display:"flex",width:"100%",justifyContent:"center",cursor:busy||tryOnBusy||cloudSaving||localSaving?"not-allowed":"pointer",opacity:busy||tryOnBusy||cloudSaving||localSaving?0.6:1}} htmlFor="cameraPhoto">📸 {ui.takePhoto}</label> <p className="privacy">{pick("Face the camera, keep your hair visible and use even lighting.","Gledaj pravo u kameru, neka kosa bude vidljiva i svetlo ravnomerno.","Schau in die Kamera, zeige dein Haar und nutze gleichmäßiges Licht.")}</p><p className="privacy">🔒 <a href="/privacy">{ui.photoData} ↗</a></p>{preview&&<button type="button" className="secondary" disabled={busy||tryOnBusy} onClick={clearPhoto}>{action("Remove photo")}</button>}</div>
+    <div className="fields"><div className="profileHeading full"><span className="eyebrow">{pick("02 · YOUR HAIR PROFILE","02 · PROFIL KOSE","02 · DEIN HAARPROFIL")}</span><h3>{pick("A few quick choices","Nekoliko brzih izbora","Ein paar schnelle Angaben")}</h3><p>{pick("Choose what you know. If you’re unsure, leave it to the AI to estimate from your photo.","Izaberi ono što znaš. Ako nisi siguran/na, AI će pokušati da proceni sa fotografije.","Wähle, was du weißt. Wenn du unsicher bist, schätzt die KI anhand deines Fotos.")}</p></div>{Object.keys(options).map((key:any)=><label className="field" key={key}><span>{t[key]}</span><select aria-label={t[key]} disabled={busy||tryOnBusy} value={(form as any)[key]} onChange={e=>setForm({...form,[key]:e.target.value})}>{options[key].map((v:string,i:number)=><option key={v} value={v}>{labels[key][i]}</option>)}</select></label>)}<div className="customBrief full"><div className="eyebrow">{pick("03 · YOUR VISION","03 · TVOJA IDEJA","03 · DEIN WUNSCHLOOK")}</div><h3>{pick("A new look, your way","Nova frizura po tvojoj meri","Ein neuer Look nach deinem Wunsch")}</h3><div className="styleChoices" role="group" aria-label={pick("Hairstyle choice","Izbor frizure","Frisurenwahl")}><button type="button" className="styleChoice" aria-label={pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")} aria-pressed={styleMode==="auto"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("auto");setError("");}}><span aria-hidden="true">✦</span><span><strong>{pick("Let AI choose for me","Neka AI izabere za mene","KI soll für mich wählen")}</strong><small>{pick("A personal recommendation based on your photo, hair and routine.","Lična preporuka prema fotografiji, kosi i tvojoj rutini.","Persönliche Empfehlung anhand deines Fotos, deiner Haare und Routine.")}</small></span><span aria-hidden="true">{styleMode==="auto"?"✓":"○"}</span></button><button type="button" className="styleChoice" aria-label={pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")} aria-pressed={styleMode==="custom"} disabled={busy||tryOnBusy} onClick={()=>{setStyleMode("custom");setError("");}}><span aria-hidden="true">✎</span><span><strong>{pick("My own hairstyle","Imam svoju ideju","Meine Wunschfrisur")}</strong><small>{pick("Choose a preset or describe your dream hairstyle.","Izaberi predlog ili opiši željenu frizuru.","Wähle einen Stil oder beschreibe deine Wunschfrisur.")}</small></span><span aria-hidden="true">{styleMode==="custom"?"✓":"○"}</span></button></div>{styleMode==="custom"&&<><label className="field">{pick("Desired hairstyle","Željena frizura","Wunschfrisur")}<textarea rows={3} maxLength={400} value={desired} disabled={busy||tryOnBusy} onChange={e=>setDesired(e.target.value)} placeholder={pick("e.g. low taper fade, textured top, keep natural dark color","Npr. low taper fade, tekstura gore, prirodna tamna boja","z. B. Low Taper Fade, Struktur oben, natürliche dunkle Farbe")}/></label><div className="suggestionChips">{["Low taper fade","Textured crop","Middle part","Buzz cut","Curtain bangs","Soft layers","Curly bob","Sleek bob"].map(style=><button type="button" className="secondary" key={style} aria-pressed={desired===style} disabled={busy||tryOnBusy} onClick={()=>setDesired(desired===style?"":style)}>{style}</button>)}</div></>}<p className="privacy">{pick("A complete plan with a preview uses one analysis and one image credit.","Kompletan plan sa slikom troši jedan kredit za analizu i jedan za sliku.","Ein Plan mit Vorschau verbraucht eine Analyse und ein Bildkontingent.")}</p></div>
+    <label className="consent"><input type="checkbox" checked={consent} disabled={busy||tryOnBusy} onChange={e=>setConsent(e.target.checked)}/><span>{ui.consent}</span></label>
+    {signedIn!==true&&<a href="/account" className="secondary full">{action("Sign in or create an account")}</a>}
+    <label className="consent"><input type="checkbox" checked={automaticPreview&&allowed("image")} disabled={busy||tryOnBusy||!allowed("image")} onChange={e=>setAutomaticPreview(e.target.checked)}/><span>{action("Automatically create a preview after analysis (uses one image credit).")}</span></label>
+    <p className="studioHint full" aria-live="polite">{!photo?pick("Add a photo to begin.","Dodaj fotografiju za početak.","Füge zuerst ein Foto hinzu."):!consent?pick("Confirm permission to process your photo.","Potvrdi dozvolu za obradu fotografije.","Bestätige die Einwilligung zur Fotoverarbeitung."):signedIn!==true?pick("Sign in to continue.","Prijavi se da nastaviš.","Melde dich an, um fortzufahren."):!allowed("analysis")?creditIssue("analysis"):pick("Your profile is ready. AI credits are used when processing starts.","Profil je spreman. AI krediti se troše kada obrada počne.","Dein Profil ist bereit. KI-Kontingente werden beim Start verbraucht.")}</p><button className="primary full" disabled={busy||tryOnBusy||cloudSaving||localSaving||!photo||!consent||signedIn!==true||!allowed("analysis")||(styleMode==="custom"&&!desired.trim())} onClick={analyze}>{busy?t.loading:styleMode==="custom"?pick("Create my custom look ✦","Napravi moju frizuru ✦","Meinen Wunschlook erstellen ✦"):pick("Find my best match ✦","Pronađi frizuru za mene ✦","Finde meinen passenden Look ✦")}</button>{error&&<p className="error" role="alert">{error}</p>}
     </div></div>
   </section>
- <LiveMirror />
-    {result&&<section className="results"><div className="eyebrow">02 — YOUR PERSONAL RECOMMENDATION</div><h2>{t.result}</h2><div className="resultHero"><div><div className="tiny">YOUR SIGNATURE LOOK</div><h3>{result.hairstyle}</h3><p>{result.summary}</p></div><span>✦</span></div><div className="resultCards"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
-   <div className="tryOnPanel">
-  <h3>{lang==="sr"?"Isprobaj ovu frizuru na sebi":"Try this hairstyle on yourself"}</h3>
-  <button
+ 
+    {result&&<section className="results"><div className="eyebrow">{pick("THE PERSONAL STUDIO","TVOJ LIČNI STUDIO","DEIN PERSÖNLICHES STUDIO")}</div><h2>{t.result}</h2><div className="resultHero"><div><div className="tiny">{resultMode==="auto"?pick("AI’s personalized pick","AI preporuka za tebe","Persönliche KI-Empfehlung"):pick("YOUR CUSTOM LOOK","TVOJA ŽELJENA FRIZURA","DEIN WUNSCHLOOK")}</div><h3>{result.hairstyle}</h3><p>{result.summary}</p></div><span>✦</span></div><div className="tryOnPanel">
+  <div className="eyebrow">{pick("VIRTUAL TRY-ON","VIRTUELNO ISPROBAVANJE","VIRTUELLE ANPROBE")}</div><h3>{pick("See your next look","Pogledaj svoju novu frizuru","Entdecke deinen neuen Look")}</h3><p className="privacy">{pick("AI-generated preview, not a guaranteed salon result. Compare with your original photo before deciding.","AI prikaz, ne garantovani rezultat kod frizera. Uporedi sa originalnom fotografijom pre odluke.","KI-Vorschau, kein garantiertes Salonergebnis. Vergleiche sie vor deiner Entscheidung mit dem Originalfoto.")}</p>
+  {tryOnBusy&&<p role="status" aria-live="polite">{action("Creating your AI preview. Your styling guide is ready below.")}</p>}
+  {(!tryOnImage||tryOnError)&&<button
     className="primary full"
-    disabled={tryOnBusy}
-    onClick={() => void tryOn()}
+    disabled={tryOnBusy||busy||!allowed("image")}
+    onClick={() => void (tryOnError&&lastPreviewRequest?tryOn(lastPreviewRequest.hairstyle,lastPreviewRequest.requested,lastPreviewRequest.hairProfile):tryOn())}
   >
-    {tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦"}
-  </button>
-  {tryOnError&&<p className="error">{tryOnError}</p>}
+    {action(tryOnBusy?"Creating your look…":"Try Virtual Try-On ✦")}
+  </button>}
+  {!allowed("image")&&<p className="privacy">{creditIssue("image")}</p>}
+  {tryOnError&&<><p className="error" role="alert">{tryOnError}</p><a className="secondary full" href="/account">{action("Check your remaining AI allowance")}</a></>}
 {tryOnImage&&(
   <>
-    <img
-      src={tryOnImage}
-      alt="Virtual hairstyle try-on"
-      style={{width:"100%",maxWidth:600,borderRadius:16,marginTop:16}}
-    />
+    <p className="previewStyle">{previewStyle}</p><div className="previewModes"><button type="button" className="secondary" aria-pressed={!comparisonMode} onClick={()=>setComparisonMode(false)}>{action("Side by side")}</button><button type="button" className="secondary" aria-pressed={comparisonMode} onClick={()=>setComparisonMode(true)}>{action("Slider")}</button></div>{comparisonMode?<div className="previewSlider"><div className="previewStage"><img src={preview} alt="Original photo"/><img src={tryOnImage} alt="AI-generated hairstyle preview" style={{clipPath:"inset(0 "+(100-split)+"% 0 0)"}}/><span className="previewDivider" style={{left:split+"%"}} aria-hidden="true"/></div><label className="previewRange"><span>{ui.preview} / {ui.original}</span><input aria-label="Before and after comparison" type="range" min={0} max={100} value={split} onChange={e=>setSplit(Number(e.target.value))}/></label></div>:<div className="beforeAfter"><figure><img src={preview} alt="Original photo"/><figcaption>{ui.original}</figcaption></figure><figure><img src={tryOnImage} alt="AI-generated hairstyle preview"/><figcaption>{ui.preview}</figcaption></figure></div>}
     <a
       href={tryOnImage}
-      download="StyleMuse-hairstyle.png"
+      download="StyleMuse-hairstyle.jpg"
       className="primary full"
       style={{display:"block",textAlign:"center",marginTop:12}}
     >
-      Download Photo ↓
+      {ui.download} ↓
     </a>
-    <button className="primary full" type="button" onClick={saveLook} style={{marginTop:12}}>Save look on this device ♡</button>
+    <button className="primary full" type="button" disabled={localSaving||tryOnBusy||cloudSaving||busy} onClick={()=>void saveLook()} style={{marginTop:12}}>{localSaving?action("Saving…"):ui.saveLocal} ♡</button>
+    {premium&&<><button className="secondary full" type="button" disabled={cloudSaving||localSaving||tryOnBusy||busy} onClick={()=>void saveCloud()}>{cloudSaving?action("Saving…"):ui.saveCloud}</button><a className="secondary full" href="/looks">{ui.gallery}</a></>}
     <p role="status">{saveNotice}</p>
+    {!tryOnBusy&&<LiveMirror key={tryOnImage.slice(0,200)+tryOnImage.length} image={tryOnImage} lang={lang}/>}
   </>
 )}
+<div className="alternativeLook"><h4>{action("Explore another hairstyle")}</h4><label className="field">{action("Choose a style")}<select value={alternative} disabled={tryOnBusy||busy} onChange={e=>setAlternative(e.target.value)}>{(lang==="sr"?[["Soft waves","Blagi talasi"],["Sleek bob","Ravni bob"],["Curtain bangs","Šiške na stranu"],["Long layers","Dugi slojevi"],["Textured pixie","Kratka piksi frizura"],["High ponytail","Visok rep"]]:lang==="de"?[["Soft waves","Sanfte Wellen"],["Sleek bob","Glatter Bob"],["Curtain bangs","Curtain Bangs"],["Long layers","Lange Stufen"],["Textured pixie","Strukturierter Pixie"],["High ponytail","Hoher Pferdeschwanz"]]:["Soft waves","Sleek bob","Curtain bangs","Long layers","Textured pixie","High ponytail"].map(x=>[x,x])).map(([v,label])=><option key={v} value={v}>{label}</option>)}</select></label><p className="privacy">{action("Each new preview uses one image credit. The guide below is for your original recommendation.")}</p><button className="secondary full" type="button" disabled={busy||tryOnBusy||localSaving||cloudSaving||!allowed("image")} onClick={()=>void tryOn(alternative,"")}>{action("Generate another preview")}</button></div>
 </div>
+   <div className="resultCards" id="styling-guide"><article><h4>{t.why}</h4><p>{result.why}</p></article><article><h4>{t.routine}</h4><ol>{(result.steps||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ol></article><article><h4>{t.tools}</h4><ul>{(result.tools||[]).map((s:string,i:number)=><li key={i}>{s}</li>)}</ul></article><article><h4>{t.salon}</h4><p>{result.salon_request}</p></article></div>
    <p className="disclaimer">{t.disclaimer}</p></section>}
 
 <div style={{position:"fixed",right:18,bottom:18,zIndex:50,fontFamily:"inherit"}}>
   {chatOpen&&(
-    <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"#fff",color:"#292522",border:"1px solid #e8e0d8",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
-      <div style={{padding:"14px 16px",background:"#292522",color:"#fff",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
-        <strong>StyleMuse AI Stylist</strong>
-        <button type="button" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
+    <section style={{width:"min(360px,calc(100vw - 36px))",height:440,maxHeight:"70vh",background:"var(--panel)",color:"var(--ink)",border:"1px solid var(--line)",borderRadius:18,boxShadow:"0 12px 40px #0002",display:"flex",flexDirection:"column",overflow:"hidden",marginBottom:12}}>
+      <div style={{padding:"14px 16px",background:"#22201b",color:"#e8c987",display:"flex",justifyContent:"space-between",alignItems:"center"}}>
+        <strong>StyleMuse {action("AI Stylist")}</strong>
+        <button type="button" aria-label="Close AI stylist" onClick={()=>setChatOpen(false)} style={{background:"transparent",color:"#fff",border:0,fontSize:22}}>×</button>
       </div>
       <div style={{padding:12,overflowY:"auto",flex:1,display:"flex",flexDirection:"column",gap:10}}>
         {chatMessages.length===0&&<p style={{fontSize:14}}>{lang==="sr"?"Ćao! Pitaj me za frizure i negu kose.":"Hi! Ask me about hairstyles and hair care."}</p>}
         {chatMessages.map((m,i)=>(
-          <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#292522":"#f4f0eb",color:m.role==="user"?"#fff":"#292522",fontSize:14,whiteSpace:"pre-wrap"}}>
+          <div key={i} style={{alignSelf:m.role==="user"?"flex-end":"flex-start",maxWidth:"88%",padding:"9px 12px",borderRadius:13,background:m.role==="user"?"#d9b66e":"var(--surface)",color:m.role==="user"?"#17130d":"var(--ink)",fontSize:14,whiteSpace:"pre-wrap"}}>
             {m.content}
           </div>
         ))}
-        {chatBusy&&<small>{lang==="sr"?"AI razmišlja…":"Thinking…"}</small>}
+        {chatBusy&&<small>{action("Thinking…")}</small>}
       </div>
-      <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid #eee7e0"}}>
-        <input value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={lang==="sr"?"Napiši poruku…":"Ask your stylist…"} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid #ddd2c8",borderRadius:10,fontSize:14}}/>
-        <button type="submit" disabled={chatBusy||!chatInput.trim()} style={{padding:"0 14px",border:0,borderRadius:10,background:"#292522",color:"#fff"}}>➤</button>
+      {signedIn===true&&!allowed("chat")&&<p className="privacy" style={{padding:"0 12px"}}>{creditIssue("chat")}</p>}
+      <form onSubmit={sendChat} style={{display:"flex",gap:7,padding:10,borderTop:"1px solid var(--line)"}}>
+        <input aria-label="Message to AI stylist" value={chatInput} onChange={e=>setChatInput(e.target.value)} placeholder={action("Ask your stylist…")} maxLength={1000} style={{minWidth:0,flex:1,padding:"11px 12px",border:"1px solid var(--line)",background:"var(--surface)",color:"var(--ink)",borderRadius:10,fontSize:14}}/>
+        <button type="submit" aria-label="Send message" disabled={chatBusy||!chatInput.trim()||(signedIn===true&&!allowed("chat"))} style={{padding:"0 14px",border:0,borderRadius:10,background:"#d9b66e",color:"#17130d"}}>➤</button>
       </form>
     </section>
   )}
-  <button type="button" onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#292522",color:"#fff",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
-    {chatOpen?(lang==="sr"?"Zatvori":"Close"):"✦ AI Stylist"}
+  <button type="button" aria-expanded={chatOpen} onClick={()=>setChatOpen(!chatOpen)} style={{display:"block",marginLeft:"auto",border:0,borderRadius:999,padding:"14px 19px",background:"#d9b66e",color:"#17130d",fontWeight:700,boxShadow:"0 5px 20px #0003"}}>
+    {chatOpen?action("Close"):"✦ "+action("AI Stylist")}
   </button>
 </div>
-{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>Saved looks</h2><p>Up to three previews stored in this browser, not in an online account. Remove them anytime.</p><div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><button type="button" onClick={()=>removeLook(i)}>Remove</button></article>)}</div></section>}
+{savedLooks.length>0&&<section className="results"><div className="eyebrow">YOUR PRIVATE COLLECTION</div><h2>{action("Saved looks")}</h2><p>{premium?"Up to ten previews with test Premium.":"Up to three saved previews."} Stored in this browser, not in an online account. Remove them anytime. Select two to compare.</p>{comparison.length===2&&<div className="beforeAfter">{comparison.map(i=>savedLooks[i]&&<figure key={i}><img src={savedLooks[i].image} alt={savedLooks[i].name}/><figcaption>{savedLooks[i].name}</figcaption></figure>)}</div>}<div className="resultCards">{savedLooks.map((look,i)=><article key={i}><img src={look.image} alt={look.name} style={{width:"100%",borderRadius:12}}/><h4>{look.name}</h4><div className="lookActions"><button className="secondary" type="button" onClick={()=>compareLook(i)} aria-pressed={comparison.includes(i)}>{comparison.includes(i)?action("Selected"):ui.compare}</button><button className="secondary" type="button" onClick={()=>removeLook(i)}>{ui.remove}</button></div></article>)}</div></section>}
 <section className="how-it-works">
-  <div className="eyebrow">YOUR NEW HAIR JOURNEY</div>
+  <div className="eyebrow">{pick("THE PERSONAL STUDIO","TVOJ LIČNI STUDIO","DEIN PERSÖNLICHES STUDIO")}</div>
   <h2>
-    A better hair day
+    {pick("Your next look","Tvoja nova frizura","Dein neuer Look")}
     <br />
-    <em>starts with you.</em>
+    <em>{pick("starts here.","počinje ovde.","beginnt hier.")}</em>
   </h2>
 
   <div className="resultCards">
     <article>
-      <h4>01 — Upload your photo</h4>
-      <p>Share a clear front-facing photo and tell us about your hair.</p>
+      <h4>01 — {pick("Add your photo","Dodaj fotografiju","Foto hinzufügen")}</h4>
+      <p>{pick("Upload a clear photo and choose your hair characteristics. No writing needed.","Dodaj jasnu fotografiju i izaberi karakteristike kose. Bez pisanja.","Lade ein klares Foto hoch und wähle deine Haareigenschaften. Kein Text nötig.")}</p>
     </article>
     <article>
-      <h4>02 — Meet your AI stylist</h4>
-      <p>Get hairstyle recommendations based on your hair and preferences.</p>
+      <h4>02 — {action("AI Stylist")}</h4>
+      <p>{pick("A personal recommendation based on your photo, hair and routine.","Lična preporuka prema fotografiji, kosi i tvojoj rutini.","Persönliche Empfehlung anhand deines Fotos, deiner Haare und Routine.")}</p>
     </article>
     <article>
-      <h4>03 — Try your new look</h4>
-      <p>Generate a preview and discover how a new hairstyle could look on you.</p>
+      <h4>03 — {pick("Photo try-on","Isprobavanje na slici","Foto-Anprobe")}</h4>
+      <p>{pick("AI-generated preview, not a guaranteed salon result. Compare with your original photo before deciding.","AI prikaz, ne garantovani rezultat kod frizera. Uporedi sa originalnom fotografijom pre odluke.","KI-Vorschau, kein garantiertes Salonergebnis. Vergleiche sie vor deiner Entscheidung mit dem Originalfoto.")}</p>
     </article>
   </div>
 
   <div style={{textAlign:"center",padding:"40px 20px"}}>
-    <h2>Your hair. Your style. Your StyleMuse.</h2>
-    <p>Ready to find your next look?</p>
+    <h2>{t.title}</h2>
     <a className="primary" href="#scanner">
-      Find my hairstyle ✦
+      {t.start} ✦
     </a>
   </div>
 </section>
-    <footer><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>Beauty is personal. Your style should be, too.</p><a className="pricingNavLink" href="/pricing">Explore Premium ✦</a><small>© 2026 StyleMuse · Privacy-first by design</small></footer>
+    <footer><InstallApp/><a className="brand" href="#">style<span>muse</span><i>.</i></a><p>{t.nav}</p><a className="pricingNavLink" href="/pricing">{ui.plans} ✦</a><p><a href="/privacy">{ui.photoData}</a> · <a href="/account">{ui.account}</a></p><p><a href="mailto:getstylemuse@gmail.com">getstylemuse@gmail.com</a></p><small>© 2026 StyleMuse · AI styling previews</small></footer>
  </main>
 }

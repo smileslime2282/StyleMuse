@@ -1,0 +1,1 @@
+export default function NotFound(){return <main className="pricingPage"><section className="pricingHero"><span className="eyebrow">STYLEMUSE</span><h1>This page is not available.</h1><p>Return to your personal hair studio.</p><a className="primary" href="/">Back to StyleMuse</a></section></main>}
