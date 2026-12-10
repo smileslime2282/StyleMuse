@@ -2,6 +2,7 @@ import "server-only";
 import {NextRequest,NextResponse} from "next/server";
 import {planCatalog} from "./plan-catalog";
 import {aiBudget} from "./budget";
+import {isPublicPrelaunch} from "./public-release";
 import {billingConfig,stripeHeaders,allowedBillingOrigin} from "./billing-config";
 import {paddleSelected,paddleSubscriptions,paddleFulfillmentEnabled} from "./paddle-billing";
 export const noStore={"Cache-Control":"no-store"};
@@ -102,6 +103,7 @@ export async function isPremium(userId:string){return ["premium","advanced"].inc
 export const limits={analysis:[1,30,100],image:[1,8,20],chat:[3,100,200]} as const;
 export function planLimit(feature:keyof typeof limits,plan:ReturnType<typeof membership>){return planCatalog.find(p=>p.key===plan)?.[feature]||0;}
 export async function reserve(req:NextRequest,feature:keyof typeof limits):Promise<NextResponse|null>{
+ if(isPublicPrelaunch())return error("AI features are not yet available on the public website.",503);
  try{
  if(!trustedOrigin(req))return error("Invalid request origin.",403);
  const user=await verifiedUser(req);

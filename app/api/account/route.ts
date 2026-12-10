@@ -1,5 +1,6 @@
 import {NextRequest,NextResponse} from "next/server";
 import {trustedOrigin,verifiedUser,noStore} from "../../lib/access";
+import {isPublicPrelaunch} from "../../lib/public-release";
 export const dynamic="force-dynamic";
 const cookie="sm_session",refreshCookie="sm_refresh";
 function config(){return {url:process.env.SUPABASE_URL,key:process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY};}
@@ -24,6 +25,7 @@ export async function POST(req:NextRequest){
  try{
  if(Number(req.headers.get("content-length")||0)>10000)return reply("Invalid request.",400);
  const {action,email,password,token:recoveryToken}=await req.json();
+ if(action==="signup"&&isPublicPrelaunch())return reply("New account registration is not yet available.",503);
  if(action==="recover"){
  if(typeof email!=="string"||email.length>254||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))return reply("Enter a valid email address.",400);
  const r=await fetch(url+"/auth/v1/recover?redirect_to="+encodeURIComponent(origin+"/account/reset"),{method:"POST",headers:{apikey:key,"Content-Type":"application/json"},body:JSON.stringify({email:email.trim().toLowerCase()}),cache:"no-store"});

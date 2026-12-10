@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import {isPublicPrelaunch} from "./lib/public-release";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://getstylemuse.app"),
@@ -43,7 +44,7 @@ export default function RootLayout({
 }: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="en">
-      <body>{children}</body>
+      <body>{isPublicPrelaunch()&&<aside className="publicPrelaunch" aria-label="Launch status">StyleMuse · Public pre-launch website. AI tools, new registration and payments are not yet open. <a href="/pricing">Explore planned subscriptions</a> · <a href="/contact">Contact</a></aside>}{children}</body>
     </html>
   );
 }
