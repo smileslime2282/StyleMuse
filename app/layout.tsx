@@ -8,6 +8,7 @@ export const metadata: Metadata = {
   description:
     "Discover hairstyles made for you. Upload your photo, get personalized AI hairstyle recommendations and preview your new look with StyleMuse.",
   applicationName: "StyleMuse",
+  other: {"websitelaunches-verification":"53628329b42aa6fa96636084a46ca16f"},
   icons:{icon:"/icon.svg",apple:"/app-icon/192"},
   alternates:{canonical:"/"},
   appleWebApp:{capable:true,statusBarStyle:"default",title:"StyleMuse"},
